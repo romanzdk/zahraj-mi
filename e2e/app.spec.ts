@@ -180,6 +180,18 @@ test("a song saved with a removed instrument opens with the piano", async ({ pag
   await expect(page.locator("#instrument")).toHaveValue("piano");
 });
 
+test("a tap on play survives a re-render while the finger is down", async ({ page }) => {
+  await open(page);
+  await page.locator("[data-lang=en]").click();
+  await page.locator("#demo-button").click();
+  await page.locator("#score svg").first().waitFor();
+  await page.locator("#play-button").hover();
+  await page.mouse.down();
+  await page.locator("#tempo").dispatchEvent("input");
+  await page.mouse.up();
+  await expect(page.locator("#play-button")).toHaveText("Stop");
+});
+
 test("every instrument loads its samples and plays", async ({ page }) => {
   const bad: string[] = [];
   const loaded = new Set<string>();
