@@ -7,11 +7,13 @@ limits how much each person can use per day.
 ```
 browser ──(photo + invite code)──► Worker ──► OpenRouter (zero data retention) ──► melody as JSON
                                      │
-                                     └── KV: invite codes, daily counters
+                                     ├── KV: invite codes
+                                     └── Durable Object: daily counter per code
 ```
 
 - **Who can use it:** only people with an invite code. Each code is one person, revocable at any time.
-- **Cost control:** `DAILY_LIMIT` requests per code per day (default 20). Model in `MODEL` (wrangler.toml),
+- **Cost control:** `DAILY_LIMIT` requests per code per day (default 20), counted atomically in a Durable Object
+  so parallel requests cannot slip past it. Each answer is capped at `MAX_OUTPUT_TOKENS` (16000, ~550 notes). Model in `MODEL` (wrangler.toml),
   default `anthropic/claude-opus-5.5`: about $0.05–0.12 per photo.
 - **What is sent:** the whole photo plus 6 overlapping strips of it, enlarged. The model reads small noteheads
   much better from the enlarged strips (see results below).

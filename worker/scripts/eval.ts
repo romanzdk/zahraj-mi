@@ -50,7 +50,7 @@ const toMidi = (p: string) => {
 };
 
 const images = readdirSync(dir).filter((f) => /\.(jpe?g|png|webp)$/i.test(f)).sort();
-const table = ["| model | image | parts | notes | similarity | cost $ | seconds | error |", "|---|---|---|---|---|---|---|---|"];
+const table = ["| model | image | parts | notes | similarity | output tokens | cost $ | seconds | error |", "|---|---|---|---|---|---|---|---|---|"];
 for (const model of modelList.split(",")) {
   let totalCost = 0;
   for (const file of images) {
@@ -68,9 +68,9 @@ for (const model of modelList.split(",")) {
         : null;
       totalCost += r.costUsd ?? 0;
       writeFileSync(join(outDir, `${model.replace(/\W+/g, "_")}--${name}.json`), JSON.stringify(r, null, 2));
-      table.push(`| ${model} | ${file} | ${label} | ${got.length} | ${sim === null ? "" : sim.toFixed(3)} | ${r.costUsd?.toFixed(4) ?? "?"} | ${r.seconds} | |`);
+      table.push(`| ${model} | ${file} | ${label} | ${got.length} | ${sim === null ? "" : sim.toFixed(3)} | ${r.outputTokens ?? "?"} | ${r.costUsd?.toFixed(4) ?? "?"} | ${r.seconds} | |`);
     } catch (err) {
-      table.push(`| ${model} | ${file} | ${label} | | | | | ${String(err).slice(0, 120)} |`);
+      table.push(`| ${model} | ${file} | ${label} | | | | | | ${String(err).slice(0, 120)} |`);
     }
     console.log(table.at(-1));
   }
