@@ -284,7 +284,9 @@ function renderPlayer(): void {
     parts.push(t("player.range", { low: midiToName(range.low + state.transpose), high: midiToName(range.high + state.transpose) }));
   }
   els.melodyInfo.textContent = (m.title ? `${m.title} · ` : "") + parts.join(" · ");
-  els.playButton.textContent = t(player.isPlaying ? "player.stop" : "player.play");
+  // Replacing the text node under a pressed finger cancels the tap (no click fires).
+  const label = t(player.isPlaying ? "player.stop" : "player.play");
+  if (els.playButton.textContent !== label) els.playButton.textContent = label;
   els.playButton.classList.toggle("playing", player.isPlaying);
 }
 
