@@ -7,10 +7,19 @@ ALLOWED_ORIGINS = "https://romanzdk.github.io,http://localhost:5173,http://local
 MODEL = "anthropic/claude-opus-5.5"
 DAILY_LIMIT = "20"
 
-# Invite codes ("code:<code>" -> name) and daily usage counters.
+# Invite codes ("code:<code>" -> name).
 # Create once: npx wrangler kv namespace create zahraj-mi-ai, then put its id here.
 [[kv_namespaces]]
 binding = "KV"
 id = "6c9ea1e8bbb24531a314c70686322bd2"
+
+# Daily usage counter, one object per invite code (atomic, unlike KV).
+[[durable_objects.bindings]]
+name = "USAGE"
+class_name = "DailyUsage"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["DailyUsage"]
 
 # Secret, not committed: npx wrangler secret put OPENROUTER_API_KEY

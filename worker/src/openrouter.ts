@@ -20,10 +20,14 @@ Work carefully, the photo may be small, blurry or skewed:
 
 Return only the JSON object. tempo is quarter notes per minute if printed, otherwise 0.`;
 
+/** The demo page (30 notes) takes ~900 output tokens, ~28 per note; this leaves room for ~550 notes. */
+export const MAX_OUTPUT_TOKENS = 16000;
+
 export interface RecognizeResult {
   melody: AiMelody;
   model: string;
   costUsd: number | null;
+  outputTokens: number | null;
   seconds: number;
 }
 
@@ -64,17 +68,19 @@ export async function recognizeWithModel(
         { role: "system", content: PROMPT },
         { role: "user", content: userContent(imageDataUrl, crops) },
       ],
+      max_tokens: MAX_OUTPUT_TOKENS,
       response_format: { type: "json_schema", json_schema: { name: "melody", strict: true, schema: MELODY_SCHEMA } },
       provider: { zdr: true, data_collection: "deny", require_parameters: true },
       usage: { include: true },
     }),
   });
   const body = (await res.json().catch(() => null)) as {
-    choices?: { message?: { content?: string } }[];
-    usage?: { cost?: number };
+    choices?: { message?: { content?: string }; finish_reason?: string }[];
+    usage?: { cost?: number; completion_tokens?: number };
     error?: { message?: string };
   } | null;
   if (!res.ok || !body) throw new Error(`OpenRouter ${res.status}: ${body?.error?.message ?? "no answer"}`);
+  if (body.choices?.[0]?.finish_reason === "length") throw new Error("the melody is too long to read in one go");
   const content = body.choices?.[0]?.message?.content;
   if (!content) throw new Error("the model gave no answer");
   let parsed: unknown;
@@ -87,6 +93,7 @@ export async function recognizeWithModel(
     melody: validateMelody(parsed),
     model,
     costUsd: typeof body.usage?.cost === "number" ? body.usage.cost : null,
+    outputTokens: body.usage?.completion_tokens ?? null,
     seconds: Math.round((Date.now() - started) / 100) / 10,
   };
 }

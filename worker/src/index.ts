@@ -1,3 +1,4 @@
+import { DurableObject } from "cloudflare:workers";
 import { recognizeWithModel } from "./openrouter.ts";
 
 export interface Env {
@@ -5,8 +6,10 @@ export interface Env {
   ALLOWED_ORIGINS: string;
   MODEL: string;
   DAILY_LIMIT: string;
-  /** "code:<invite code>" -> person's name, "usage:<code>:<day>" -> requests that day. */
+  /** "code:<invite code>" -> person's name. */
   KV: KVNamespace;
+  /** One DailyUsage object per invite code. */
+  USAGE: DurableObjectNamespace<DailyUsage>;
 }
 
 const MAX_IMAGE_CHARS = 8 * 1024 * 1024;
@@ -45,9 +48,25 @@ export function bearer(request: Request): string | null {
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-async function remaining(env: Env, code: string): Promise<number> {
-  const used = Number((await env.KV.get(`usage:${code}:${today()}`)) ?? 0);
-  return Math.max(0, Number(env.DAILY_LIMIT || 20) - used);
+/** Requests per invite code per day. Calls to one object run one at a time and storage.kv is synchronous,
+ * so parallel requests cannot all pass the check before one of them counts (KV is eventually consistent). */
+export class DailyUsage extends DurableObject {
+  private used(): number {
+    const u = this.ctx.storage.kv.get<{ day: string; used: number }>("usage");
+    return u?.day === today() ? u.used : 0;
+  }
+
+  remaining(limit: number): number {
+    return Math.max(0, limit - this.used());
+  }
+
+  /** Counts one request, or returns false when the day's limit is used up. */
+  take(limit: number): boolean {
+    const used = this.used();
+    if (used >= limit) return false;
+    this.ctx.storage.kv.put("usage", { day: today(), used: used + 1 });
+    return true;
+  }
 }
 
 export default {
@@ -63,17 +82,18 @@ export default {
     const name = code ? await env.KV.get(`code:${code}`) : null;
     if (!code || name === null) return json({ error: "invalid_code" }, 401);
 
+    const usage = env.USAGE.get(env.USAGE.idFromName(code));
+    const limit = Number(env.DAILY_LIMIT || 20);
+
     if (request.method === "GET" && path === "/api/me") {
-      return json({ name, remaining: await remaining(env, code) });
+      return json({ name, remaining: await usage.remaining(limit) });
     }
 
     if (request.method === "POST" && path === "/api/recognize") {
-      if ((await remaining(env, code)) <= 0) return json({ error: "daily_limit" }, 429);
+      if ((await usage.remaining(limit)) <= 0) return json({ error: "daily_limit" }, 429);
       const images = readImages(await request.json().catch(() => null));
       if (!images) return json({ error: "bad_image" }, 400);
-      const key = `usage:${code}:${today()}`;
-      const used = Number((await env.KV.get(key)) ?? 0);
-      await env.KV.put(key, String(used + 1), { expirationTtl: 3 * 86400 });
+      if (!(await usage.take(limit))) return json({ error: "daily_limit" }, 429);
       try {
         const result = await recognizeWithModel(
           env.OPENROUTER_API_KEY,
@@ -82,8 +102,8 @@ export default {
           images.crops,
           "https://romanzdk.github.io/zahraj-mi/",
         );
-        console.log(JSON.stringify({ who: name, model: result.model, crops: images.crops.length, cost: result.costUsd, seconds: result.seconds }));
-        return json({ ...result, remaining: await remaining(env, code) });
+        console.log(JSON.stringify({ who: name, model: result.model, crops: images.crops.length, cost: result.costUsd, tokens: result.outputTokens, seconds: result.seconds }));
+        return json({ ...result, remaining: await usage.remaining(limit) });
       } catch (err) {
         console.log(JSON.stringify({ who: name, error: String(err) }));
         return json({ error: "model_failed", message: err instanceof Error ? err.message : String(err) }, 502);
