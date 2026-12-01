@@ -27,7 +27,7 @@
   "dependencies": {
     "fflate": "0.8.3",
     "homr-web": "0.6.2",
-    "opensheetmusicdisplay": "2.3.0",
+    "opensheetmusicdisplay": "2.3.1",
     "tone": "15.1.22"
   },
   "devDependencies": {
