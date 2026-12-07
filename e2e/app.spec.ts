@@ -53,6 +53,7 @@ test("recognizes notes from the demo image in the browser", async ({ page }) => 
   page.on("console", (msg) => {
     if (msg.type() === "error") console.log(`[browser] ${msg.text()}`);
   });
+  const events = await recordEvents(page);
   await open(page);
   await page.locator("#file-input").setInputFiles("public/demo/oda-na-radost.png");
   await expect(page.locator("#player-card:not([hidden]), #status.error").first()).toBeVisible({ timeout: 9 * 60_000 });
@@ -64,6 +65,7 @@ test("recognizes notes from the demo image in the browser", async ({ page }) => 
   const score = similarity(got, EXPECTED);
   console.log(`recognized ${got.length} notes, similarity ${score.toFixed(3)}: ${got.join(" ")}`);
   expect(score).toBeGreaterThanOrEqual(0.9);
+  expect(await events()).toEqual(["rozpoznano"]);
   await expect(page.locator("#library-list li img.song-thumb")).toHaveAttribute("src", /^data:image\/jpeg/);
 });
 
@@ -190,6 +192,45 @@ test("a tap on play survives a re-render while the finger is down", async ({ pag
   await page.locator("#tempo").dispatchEvent("input");
   await page.mouse.up();
   await expect(page.locator("#play-button")).toHaveText("Stop");
+});
+
+/** Records GoatCounter events; the no-op setter keeps the real count.js from replacing the stub. */
+async function recordEvents(page: Page): Promise<() => Promise<string[]>> {
+  await page.addInitScript(() => {
+    const seen: string[] = [];
+    const goatcounter = {};
+    Object.defineProperty(goatcounter, "count", {
+      get: () => (vars?: { path: string; event?: boolean }) => vars?.event && seen.push(vars.path),
+      set: () => {},
+    });
+    Object.assign(window, { goatcounter, seenEvents: seen });
+  });
+  return () => page.evaluate(() => (window as unknown as { seenEvents: string[] }).seenEvents);
+}
+
+test("counts one playback event per loaded song, the demo separately", async ({ page }) => {
+  const events = await recordEvents(page);
+  await open(page);
+  await page.locator("[data-lang=en]").click();
+  const playAndStop = async () => {
+    await page.locator("#play-button").click();
+    // The count-in shows only once the sound is loaded and playback really runs.
+    await expect(page.locator("#countin")).not.toHaveText("");
+    await page.locator("#play-button").click();
+    await expect(page.locator("#play-button")).toHaveText("Play");
+  };
+
+  await page.locator("#demo-button").click();
+  await page.locator("#score svg").first().waitFor();
+  await playAndStop();
+  await expect.poll(events).toEqual(["prehrano-ukazka"]);
+  await playAndStop();
+  expect(await events()).toEqual(["prehrano-ukazka"]);
+
+  await page.locator("#xml-input").setInputFiles("public/demo/oda-na-radost.musicxml");
+  await expect(page.locator("#library")).not.toHaveAttribute("hidden");
+  await playAndStop();
+  await expect.poll(events).toEqual(["prehrano-ukazka", "prehrano"]);
 });
 
 test("every instrument loads its samples and plays", async ({ page }) => {
