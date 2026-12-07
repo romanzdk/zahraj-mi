@@ -1,5 +1,6 @@
 import "./style.css";
 import { unzipSync, strFromU8 } from "fflate";
+import { countEvent } from "./analytics";
 import { AiError, aiEnabled, checkAccess, codeFromUrl, recognizeWithAi, storeCode, storedCode, type AiAccess } from "./ai";
 import { applyTranslations, getLang, setLang, t, type Key, type Lang } from "./i18n";
 import { melodyRange, midiToName, parseMusicXml, type Melody } from "./melody";
@@ -72,6 +73,8 @@ const state = {
   melody: null as Melody | null,
   transpose: 0,
   songId: null as string | null,
+  demo: false,
+  playCounted: false,
   busy: false,
   ai: null as (AiAccess & { code: string }) | null,
   statusKey: null as { key: Key; vars: Record<string, string | number>; isError: boolean } | null,
@@ -181,6 +184,7 @@ async function runRecognition(): Promise<void> {
     const image = state.image;
     const xml = await recognizeImage(image, showStep);
     await loadMusicXml(xml);
+    countEvent("rozpoznano");
     setBusy(false);
     setStatus("status.done");
     remember(xml, image);
@@ -231,6 +235,7 @@ async function runAi(): Promise<void> {
     state.ai.remaining = remaining;
     const image = state.image;
     await loadMusicXml(musicXml);
+    countEvent("rozpoznano");
     setBusy(false);
     setStatus("ai.done", { n: remaining });
     remember(musicXml, image);
@@ -250,7 +255,7 @@ async function runAi(): Promise<void> {
   renderAi();
 }
 
-async function loadMusicXml(xml: string): Promise<void> {
+async function loadMusicXml(xml: string, demo = false): Promise<void> {
   const melody = parseMusicXml(xml);
   if (melody.notes.length === 0) throw new RecognizeError("not_music", "no notes", "");
   player.reset();
@@ -258,6 +263,8 @@ async function loadMusicXml(xml: string): Promise<void> {
   state.melody = melody;
   state.transpose = 0;
   state.songId = null;
+  state.demo = demo;
+  state.playCounted = false;
   els.playerCard.dataset.pitches = melody.notes.map((n) => n.midi).join(",");
   els.voice.value = "";
   els.tempo.value = String(Math.round(melody.tempo));
@@ -319,6 +326,11 @@ async function play(): Promise<void> {
   try {
     await started;
     clearSoundError();
+    // Once per loaded song: tempo or key changes restart playback and must not count again.
+    if (player.isPlaying && !state.playCounted) {
+      state.playCounted = true;
+      countEvent(state.demo ? "prehrano-ukazka" : "prehrano");
+    }
   } catch (err) {
     soundFailed(err);
   }
@@ -579,7 +591,7 @@ els.demoButton.addEventListener("click", async () => {
   const base = `${import.meta.env.BASE_URL}demo/oda-na-radost`;
   const [img, xml] = await Promise.all([fetch(`${base}.png`).then((r) => r.blob()), fetch(`${base}.musicxml`).then((r) => r.text())]);
   showImage(img);
-  await loadMusicXml(xml);
+  await loadMusicXml(xml, true);
 });
 
 els.recognizeButton.addEventListener("click", () => void runRecognition());

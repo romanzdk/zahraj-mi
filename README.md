@@ -22,7 +22,7 @@ Everything runs in your browser – free, no sign-up, and your images stay on yo
 - 👀 **See what was read.** The recognized score is shown with a cursor that follows the music, so mistakes are easy to spot.
 - 🗂️ **Your songs, remembered.** Every recognized song is saved in your browser with its tempo, key and other settings. Open it again from *My songs* without taking a new photo. Songs stay on this device only; clearing the site data removes them, and Safari on iPhone may clear them after a week without a visit unless the page is added to the Home Screen.
 - 💾 **Take it with you.** Download the melody as MIDI (in your chosen key and tempo) or the score as MusicXML.
-- 🔒 **Private by design.** Note recognition runs on your device. No account, no tracking of your images, and nothing is uploaded unless you use the optional AI reading below. Visits are counted with [GoatCounter](https://www.goatcounter.com/), without cookies.
+- 🔒 **Private by design.** Note recognition runs on your device. No account, no tracking of your images, and nothing is uploaded unless you use the optional AI reading below. Visits, successful readings and playbacks are counted with [GoatCounter](https://www.goatcounter.com/), without cookies.
 - 🌍 Czech and English interface, light and dark mode, works on phones.
 
 ## How it works
