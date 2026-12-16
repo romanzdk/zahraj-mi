@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { SAMPLES } from "./player";
-import { t, type Key } from "./i18n";
+import { setLang, t, type Key } from "./i18n";
 
 const SITE = "https://romanzdk.github.io/zahraj-mi/";
 const doc = new DOMParser().parseFromString(readFileSync("index.html", "utf8"), "text/html");
@@ -59,6 +59,23 @@ describe("index.html", () => {
     expect(doc.querySelectorAll("[aria-label]:not(svg *):not([aria-label^='+']):not([aria-label^='-'])")).toHaveLength(0);
     for (const el of doc.querySelectorAll<HTMLElement>("[data-i18n-label]")) {
       expect(t(el.dataset.i18nLabel as Key)).not.toBe("");
+    }
+  });
+
+  it("has a non-empty CS and EN translation for every data-i18n element", () => {
+    for (const lang of ["cs", "en"] as const) {
+      setLang(lang);
+      for (const el of doc.querySelectorAll<HTMLElement>("[data-i18n]")) {
+        expect(t(el.dataset.i18n as Key), `${lang}:${el.dataset.i18n}`).not.toBe("");
+      }
+    }
+  });
+
+  it("mentions AI in the better-version CTA in both languages", () => {
+    for (const lang of ["cs", "en"] as const) {
+      setLang(lang);
+      expect(t("footer.ctaTitle")).toContain("AI");
+      expect(t("footer.ctaText")).toContain("AI");
     }
   });
 });

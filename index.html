@@ -71,16 +71,18 @@
       <symbol id="i-camera" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" /><circle cx="12" cy="13" r="3.5" /></symbol>
       <symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M6 10l6-6 6 6M4 20h16" /></symbol>
       <symbol id="i-mail" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4" /></symbol>
+      <symbol id="i-music" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></symbol>
+      <symbol id="i-bookmark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" /></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M7 11l5 5 5-5M4 20h16" /></symbol>
       <symbol id="flag-cs" viewBox="0 0 30 20"><rect width="30" height="10" fill="#fff" /><rect y="10" width="30" height="10" fill="#d7141a" /><path d="M0 0l15 10L0 20z" fill="#11457e" /></symbol>
       <symbol id="flag-en" viewBox="0 0 60 30"><clipPath id="flag-en-t"><path d="M30 15h30v15zv15H0zH0V0zV0h30z" /></clipPath><path d="M0 0v30h60V0z" fill="#012169" /><path d="M0 0l60 30m0-30L0 30" stroke="#fff" stroke-width="6" /><path d="M0 0l60 30m0-30L0 30" clip-path="url(#flag-en-t)" stroke="#C8102E" stroke-width="4" /><path d="M30 0v30M0 15h60" stroke="#fff" stroke-width="10" /><path d="M30 0v30M0 15h60" stroke="#C8102E" stroke-width="6" /></symbol>
     </svg>
     <header class="top">
       <div class="brand">
         <img src="./favicon.svg" alt="" width="36" height="36" />
-        <div>
-          <h1>Zahraj mi</h1>
-          <p data-i18n="tagline"></p>
-        </div>
+        <h1>Zahraj mi</h1>
       </div>
       <div class="tools">
         <div class="seg" role="group" data-i18n-label="lang.label">
@@ -96,6 +98,19 @@
     </header>
 
     <main>
+      <section class="hero" aria-labelledby="hero-title">
+        <h2 class="hero-title" id="hero-title" data-i18n="hero.title"></h2>
+        <p class="hero-lead" data-i18n="hero.lead"></p>
+        <div class="hero-meta">
+          <ul class="hero-pills">
+            <li><svg class="icon" aria-hidden="true"><use href="#i-check" /></svg><span data-i18n="hero.pill.free"></span></li>
+            <li><svg class="icon" aria-hidden="true"><use href="#i-check" /></svg><span data-i18n="hero.pill.noSignup"></span></li>
+            <li><svg class="icon" aria-hidden="true"><use href="#i-lock" /></svg><span data-i18n="hero.pill.browser"></span></li>
+          </ul>
+          <a class="hero-more" href="#how-it-works" data-i18n="hero.howItWorks"></a>
+        </div>
+      </section>
+
       <section class="card" id="input-card">
         <h2><span class="step" aria-hidden="true">1</span><span data-i18n="step1.title"></span></h2>
         <div id="dropzone" class="dropzone">
@@ -228,6 +243,63 @@
         <div class="actions downloads">
           <button type="button" class="btn" id="download-midi" data-i18n="download.midi"></button>
           <button type="button" class="btn" id="download-xml" data-i18n="download.musicxml"></button>
+        </div>
+      </section>
+
+      <section class="landing" id="how-it-works" aria-labelledby="how-title">
+        <div class="landing-block">
+          <h2 id="how-title" data-i18n="landing.howTitle"></h2>
+          <ol class="how-grid">
+            <li class="info-card">
+              <span class="step" aria-hidden="true">1</span>
+              <h3 data-i18n="landing.step1.title"></h3>
+              <p data-i18n="landing.step1.text"></p>
+            </li>
+            <li class="info-card">
+              <span class="step" aria-hidden="true">2</span>
+              <h3 data-i18n="landing.step2.title"></h3>
+              <p data-i18n="landing.step2.text"></p>
+            </li>
+            <li class="info-card">
+              <span class="step" aria-hidden="true">3</span>
+              <h3 data-i18n="landing.step3.title"></h3>
+              <p data-i18n="landing.step3.text"></p>
+            </li>
+          </ol>
+        </div>
+
+        <div class="landing-block">
+          <h2 data-i18n="landing.featuresTitle"></h2>
+          <div class="feature-grid">
+            <article class="info-card feature-card">
+              <span class="feature-icon" aria-hidden="true"><svg class="icon"><use href="#i-sliders" /></svg></span>
+              <div>
+                <h3 data-i18n="landing.feat1.title"></h3>
+                <p data-i18n="landing.feat1.text"></p>
+              </div>
+            </article>
+            <article class="info-card feature-card">
+              <span class="feature-icon" aria-hidden="true"><svg class="icon"><use href="#i-music" /></svg></span>
+              <div>
+                <h3 data-i18n="landing.feat2.title"></h3>
+                <p data-i18n="landing.feat2.text"></p>
+              </div>
+            </article>
+            <article class="info-card feature-card">
+              <span class="feature-icon" aria-hidden="true"><svg class="icon"><use href="#i-bookmark" /></svg></span>
+              <div>
+                <h3 data-i18n="landing.feat3.title"></h3>
+                <p data-i18n="landing.feat3.text"></p>
+              </div>
+            </article>
+            <article class="info-card feature-card">
+              <span class="feature-icon" aria-hidden="true"><svg class="icon"><use href="#i-download" /></svg></span>
+              <div>
+                <h3 data-i18n="landing.feat4.title"></h3>
+                <p data-i18n="landing.feat4.text"></p>
+              </div>
+            </article>
+          </div>
         </div>
       </section>
     </main>
