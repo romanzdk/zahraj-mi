@@ -8,6 +8,26 @@ const EXPECTED = [
   71, 71, 72, 74, 74, 72, 71, 69, 67, 67, 69, 71, 69, 67, 67,
 ];
 
+let cspViolations: string[] = [];
+
+test.beforeEach(async ({ page }) => {
+  cspViolations = [];
+  await page.addInitScript(() => {
+    document.addEventListener("securitypolicyviolation", (e) => {
+      console.error(`CSP violation: ${e.effectiveDirective} blocked ${e.blockedURI || "inline"}`);
+    });
+  });
+  page.on("console", (msg) => {
+    if (msg.type() === "error" && /content[- ]security[- ]policy|csp violation/i.test(msg.text())) {
+      cspViolations.push(msg.text());
+    }
+  });
+});
+
+test.afterEach(() => {
+  expect(cspViolations, "unexpected Content-Security-Policy violations").toEqual([]);
+});
+
 /** Opens the app and, where coi-serviceworker has to reload the page first, waits for that reload. */
 async function open(page: Page): Promise<void> {
   await page.goto("./");
@@ -292,4 +312,9 @@ test("says so when an instrument cannot be loaded", async ({ page }) => {
   await expect(page.locator("#play-button")).toHaveText("Play");
   await page.locator("#instrument").selectOption("piano");
   await expect(page.locator("#status")).toBeHidden();
+});
+
+test("privacy page loads without CSP violations", async ({ page }) => {
+  await page.goto("./privacy.html");
+  await expect(page.locator("h1").first()).toHaveText("Ochrana osobních údajů");
 });

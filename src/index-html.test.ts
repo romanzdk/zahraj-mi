@@ -2,6 +2,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { SAMPLES } from "./player";
+import { buildCsp } from "./csp";
 import { setLang, t, type Key } from "./i18n";
 
 const SITE = "https://romanzdk.github.io/zahraj-mi/";
@@ -69,6 +70,20 @@ describe("index.html", () => {
         expect(t(el.dataset.i18n as Key), `${lang}:${el.dataset.i18n}`).not.toBe("");
       }
     }
+  });
+
+  it("has a strict Content-Security-Policy and no inline executable scripts", () => {
+    const csp = doc.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute("content");
+    expect(csp).toBe(buildCsp());
+    const inlineScripts = [...doc.querySelectorAll("script:not([src])")].filter(
+      (s) => s.getAttribute("type") !== "application/ld+json",
+    );
+    expect(inlineScripts).toHaveLength(0);
+    expect(existsSync("public/init.js")).toBe(true);
+
+    const privacy = new DOMParser().parseFromString(readFileSync("public/privacy.html", "utf8"), "text/html");
+    const privacyCsp = privacy.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute("content");
+    expect(privacyCsp).toContain("default-src 'none'");
   });
 
   it("mentions AI in the better-version CTA in both languages", () => {
