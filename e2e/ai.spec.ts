@@ -3,6 +3,26 @@ import { expect, test } from "@playwright/test";
 
 test.skip(!process.env.AI_E2E, "set AI_E2E=1 with a build that has VITE_AI_API_URL=https://ai.invalid");
 
+let cspViolations: string[] = [];
+
+test.beforeEach(async ({ page }) => {
+  cspViolations = [];
+  await page.addInitScript(() => {
+    document.addEventListener("securitypolicyviolation", (e) => {
+      console.error(`CSP violation: ${e.effectiveDirective} blocked ${e.blockedURI || "inline"}`);
+    });
+  });
+  page.on("console", (msg) => {
+    if (msg.type() === "error" && /content[- ]security[- ]policy|csp violation/i.test(msg.text())) {
+      cspViolations.push(msg.text());
+    }
+  });
+});
+
+test.afterEach(() => {
+  expect(cspViolations, "unexpected Content-Security-Policy violations").toEqual([]);
+});
+
 const melody = {
   title: "Test",
   keyFifths: 0,
