@@ -9,6 +9,7 @@ describe("buildCsp", () => {
     expect(csp).toContain("frame-src https://challenges.cloudflare.com;");
     expect(csp).not.toContain("script-src 'self' 'unsafe-inline'");
     expect(csp).not.toContain("unsafe-eval");
+    expect(csp).toContain("worker-src 'self' blob:;");
     expect(csp).toContain("connect-src 'self' https://zahrajmi.goatcounter.com;");
     expect(csp).not.toContain("frame-ancestors");
   });

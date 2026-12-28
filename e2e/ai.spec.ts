@@ -587,3 +587,18 @@ test("the service worker of the old version goes away", async ({ page }) => {
     rmSync(file);
   }
 });
+
+test("joins two photos and retries only the failed page", async ({ page }) => {
+  const seen = await mockWorker(page, free(3), [read(2), fail(503, "busy"), read(1)]);
+  await mockTurnstile(page);
+  await openCzech(page);
+  const photo = "public/demo/oda-na-radost.png";
+  await page.locator("#file-input").setInputFiles([photo, photo]);
+  await expect(page.locator("#pages img")).toHaveCount(2);
+  await page.locator("#recognize-button").click();
+  await expect(page.locator("#page-count")).toContainText("Hotové strany: 1");
+  await page.locator("#recognize-button").click();
+  await expect(page.locator("#melody-info")).toContainText("14 not, 4 taktů");
+  await expect(page.locator("#library-list li")).toHaveCount(1);
+  expect(seen.reads).toHaveLength(3);
+});

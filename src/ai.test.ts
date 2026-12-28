@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { aiMelodyToMusicXml, type AiMelody } from "./ai";
+import { mergeAiMelodies, aiMelodyToMusicXml, type AiMelody } from "./ai";
 import { cropBoxes, cropScale } from "./crops";
 import { parseMusicXml } from "./melody";
 
@@ -61,4 +61,9 @@ describe("crops", () => {
     expect(cropScale(4000)).toBe(1);
     expect(cropScale(8000)).toBe(0.5);
   });
+});
+
+it("joins pages in order using the first page header", () => {
+  const second = { ...melody, title: "", measures: [{ notes: [{pitch:"D4",duration:1,lyric:""}] }] };
+  expect(mergeAiMelodies([melody,second])).toEqual({...melody, measures:[...melody.measures,...second.measures]});
 });

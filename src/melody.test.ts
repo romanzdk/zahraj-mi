@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { guessTime, loopEnd, melodyRange, midiToName, parseMusicXml } from "./melody";
+import { timeline, guessTime, loopEnd, melodyRange, midiToName, parseMusicXml } from "./melody";
 import { melodyToMidi } from "./midi";
 import { fitToVoice, VOICES } from "./voice";
 
@@ -126,5 +126,29 @@ describe("helpers", () => {
     const bytes = melodyToMidi(parseMusicXml(xml), 2);
     expect(String.fromCharCode(...bytes.slice(0, 4))).toBe("MThd");
     expect(Array.from(bytes)).toContain(62);
+  });
+});
+
+describe("playback timeline", () => {
+  const forward = '<barline location="left"><repeat direction="forward"/></barline>';
+  const back = '<barline><repeat direction="backward"/></barline>';
+  const ending = (n: number, type: string) => `<barline><ending number="${n}" type="${type}"/></barline>`;
+  function line(...bars: string[]) {
+    return parseMusicXml(score(bars.map(b => `<measure>${b.replace("*", note("C", 4, 1))}</measure>`).join("")));
+  }
+  it("repeats from the beginning with original note indices", () => {
+    const m = line("*", "*" + back);
+    expect(timeline(m, 0, 1, true).notes.map(n => [n.start, n.index])).toEqual([[0,0],[1,1],[2,0],[3,1]]);
+    expect(timeline(m, 0, 1, false).length).toBe(2);
+  });
+  it("respects forward marks and selected measures", () => {
+    const m = line("*", forward + "*", "*" + back, "*");
+    expect(timeline(m, 0, 3, true).notes.map(n => n.index)).toEqual([0,1,2,1,2,3]);
+    expect(timeline(m, 1, 2, true).length).toBe(4);
+  });
+  it("skips the first ending on the second pass", () => {
+    const m = line(forward + "*", ending(1,"start") + "*", "*" + ending(1,"stop") + back,
+      ending(2,"start") + "*" + ending(2,"discontinue"));
+    expect(timeline(m, 0, 3, true).notes.map(n => n.index)).toEqual([0,1,2,0,3]);
   });
 });

@@ -7,6 +7,7 @@ export interface SongSettings {
   to: number;
   countIn: boolean;
   loop: boolean;
+  repeats?: boolean;
 }
 
 export interface Song {

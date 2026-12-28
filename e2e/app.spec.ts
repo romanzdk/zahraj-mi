@@ -275,3 +275,97 @@ test("privacy page loads without CSP violations", async ({ page }) => {
   await page.goto("./privacy.html");
   await expect(page.locator("h1").first()).toHaveText("Ochrana osobních údajů");
 });
+
+test("edits a song, undoes an insertion and saves the meter and repeat setting", async ({ page }) => {
+  await page.goto("./");
+  await page.locator("[data-lang=en]").click();
+  await page.locator("#xml-input").setInputFiles("public/demo/oda-na-radost.musicxml");
+  await page.locator("#score svg").first().waitFor();
+  await page.locator("#repeats").uncheck();
+  await page.locator("#edit-toggle").click();
+  await page.locator('[data-shift="1"]').click();
+  await page.locator("#meter").selectOption("3/4");
+  await page.locator("#duration").selectOption("0.5");
+  await page.locator("#insert-note").click();
+  expect(await pitches(page)).toHaveLength(31);
+  await page.locator("#undo").click();
+  await page.reload();
+  await page.locator(".song-open").click();
+  await page.locator("#score svg").first().waitFor();
+  expect(await pitches(page)).toEqual([72, ...EXPECTED.slice(1)]);
+  await expect(page.locator("#repeats")).not.toBeChecked();
+  await page.locator("#edit-toggle").click();
+  await expect(page.locator("#meter")).toHaveValue("3/4");
+  await expect(page.locator("#duration")).toHaveValue("0.5");
+});
+
+test("downloads a selected measure as MP3 even without samples", async ({ page }) => {
+  await page.route("**/samples/**", r => r.abort());
+  await page.goto("./");
+  await page.locator("#demo-button").click();
+  await page.locator("#to-measure").fill("1");
+  const pending = page.waitForEvent("download");
+  await page.locator("#download-mp3").click();
+  const file = await pending;
+  expect(file.suggestedFilename()).toBe("Óda-na-radost.mp3");
+  const data = readFileSync(await file.path());
+  expect([...data.subarray(0, 2)]).toEqual([255, 251]);
+  expect(data.length).toBeGreaterThan(20000);
+  expect(data.length).toBeLessThan(80000);
+});
+
+function pdfFile(count: number) {
+  const pages = Array.from({ length: count }, () =>
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 120 160] /Resources << >> >>");
+  const objects = ["<< /Type /Catalog /Pages 2 0 R >>",
+    `<< /Type /Pages /Count ${count} /Kids [${pages.map((_, i) => (i + 3) + " 0 R").join(" ")}] >>`, ...pages];
+  let pdf = "%PDF-1.4\n";
+  const offsets = objects.map((obj, i) => {
+    const offset = pdf.length;
+    pdf += `${i+1} 0 obj\n${obj}\nendobj\n`;
+    return String(offset).padStart(10, "0") + " 00000 n \n";
+  });
+  const start = pdf.length;
+  pdf += `xref\n0 ${objects.length+1}\n0000000000 65535 f \n${offsets.join("")}trailer\n<< /Size ${objects.length+1} /Root 1 0 R >>\nstartxref\n${start}\n%%EOF`;
+  return { name: "notes.pdf", mimeType: "application/pdf", buffer: Buffer.from(pdf) };
+}
+
+test("file inputs are focusable and local PDF preview enforces the page limit", async ({ page }) => {
+  await page.goto("./");
+  await page.locator("[data-lang=en]").click();
+  for (const id of ["camera-input", "file-input", "xml-input"]) {
+    const input = page.locator("#" + id);
+    await input.focus();
+    await expect(input).toBeFocused();
+    await expect(input.locator("..")).toHaveCSS("outline-style", "solid");
+  }
+  await page.locator("#file-input").setInputFiles(pdfFile(5));
+  await expect(page.locator("#status-text")).toContainText("up to 4");
+  await page.locator("#file-input").setInputFiles(pdfFile(2));
+  await expect(page.locator("#pages img")).toHaveCount(2);
+  await expect(page.locator("#page-count")).toContainText("Pages: 2");
+});
+
+test("MP3 uses the transposed sample and plays a repeat only when enabled", async ({ page }) => {
+  await page.goto("./");
+  const xml = readFileSync("public/demo/oda-na-radost.musicxml", "utf8")
+    .replace("</measure>", '<barline location="right"><repeat direction="backward"/></barline></measure>');
+  await page.locator("#xml-input").setInputFiles({ name: "test.musicxml", mimeType: "application/xml", buffer: Buffer.from(xml) });
+  await page.locator("#score svg").first().waitFor();
+  await page.locator("#to-measure").fill("1");
+  await page.locator("#tempo").fill("120");
+  await page.locator("#transpose-down").click();
+  const sample = page.waitForRequest("**/samples/piano/A4.mp3");
+  const exportSize = async () => {
+    const download = page.waitForEvent("download");
+    await page.locator("#download-mp3").click();
+    return readFileSync(await (await download).path()).length;
+  };
+  const full = await exportSize();
+  await sample;
+  await page.locator("#repeats").uncheck();
+  const once = await exportSize();
+  // 128 kbit/s, four beats at 120 BPM. The release tail is the same in both files.
+  expect(full - once).toBeGreaterThan(31000);
+  expect(full - once).toBeLessThan(33000);
+});

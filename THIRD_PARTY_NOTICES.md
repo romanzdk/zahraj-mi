@@ -7,6 +7,8 @@ The sound samples in `public/samples/` are not covered by the AGPL; they keep th
 | Component | Use | License |
 |---|---|---|
 | [OpenSheetMusicDisplay](https://github.com/opensheetmusicdisplay/opensheetmusicdisplay) | Score rendering | BSD-3-Clause |
+| [PDF.js](https://github.com/mozilla/pdf.js) | PDF rendering | Apache-2.0 |
+| [@breezystack/lamejs](https://github.com/shijinyu/lamejs) | MP3 encoding | LGPL-3.0 |
 | [Tone.js](https://github.com/Tonejs/Tone.js) | Audio playback | MIT |
 | [Salamander Grand Piano](https://archive.org/details/SalamanderGrandPianoV3) by Alexander Holm, via [Tone.js audio](https://github.com/Tonejs/audio) | Piano samples in `public/samples/piano` | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
 | [tonejs-instruments](https://github.com/nbrosowsky/tonejs-instruments) by Nicholaus P. Brosowsky (2018); flute, violin and organ recorded for [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) (CC0), guitar by the [University of Iowa Electronic Music Studios](https://theremin.music.uiowa.edu/MIS.html) (free to use without restrictions) | Flute, guitar, violin and organ samples in `public/samples/{flute,guitar,violin,organ}`, unmodified copies (except the cello notes below) | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |

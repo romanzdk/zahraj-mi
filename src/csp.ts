@@ -8,7 +8,7 @@
  * - script-src https://gc.zgo.at: GoatCounter analytics script (pinned with SRI in index.html).
  * - script-src, frame-src https://challenges.cloudflare.com: Turnstile robot check (Cloudflare changes the
  *   script, so it cannot be pinned).
- * - worker-src blob:: Tone.js clock worker.
+ * - worker-src 'self' blob:: local PDF.js module worker and Tone.js clock worker.
  * - style-src 'unsafe-inline': OpenSheetMusicDisplay sets inline styles on rendered score/cursor nodes.
  * - img-src blob: data:: uploaded photo preview (URL.createObjectURL) and saved song thumbnails
  *   (canvas.toDataURL), plus https://zahrajmi.goatcounter.com for GoatCounter's <img> fallback.
@@ -26,7 +26,7 @@ export function buildCsp(aiApiUrl?: string): string {
     "default-src 'none'",
     "script-src 'self' https://gc.zgo.at https://challenges.cloudflare.com",
     "frame-src https://challenges.cloudflare.com",
-    "worker-src blob:",
+    "worker-src 'self' blob:",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' blob: data: https://zahrajmi.goatcounter.com",
     `connect-src ${connectSources.join(" ")}`,

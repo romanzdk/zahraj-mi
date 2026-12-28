@@ -1,5 +1,5 @@
 import * as Tone from "tone";
-import { loopEnd, type Melody, type MelodyNote } from "./melody";
+import { timeline, loopEnd, type Melody, type MelodyNote } from "./melody";
 
 const octaves = (notes: string[], from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => notes.map((n) => `${n}${from + i}`)).flat();
@@ -31,6 +31,7 @@ export interface PlayOptions {
   instrument: InstrumentId;
   countIn: boolean;
   loop: boolean;
+  repeats: boolean;
   fromMeasure: number;
   toMeasure: number;
 }
@@ -122,13 +123,10 @@ export class Player {
     transport.bpm.value = opts.tempo;
     const quarter = 60 / opts.tempo;
 
-    const from = Math.max(0, Math.min(opts.fromMeasure, melody.measureCount - 1));
-    const to = Math.max(from, Math.min(opts.toMeasure, melody.measureCount - 1));
-    const sectionStart = melody.measureStarts[from] ?? 0;
-    const sectionEnd = melody.measureStarts[to + 1] ?? melody.length;
+    const { notes, length: sectionEnd } = timeline(melody, opts.fromMeasure, opts.toMeasure, opts.repeats);
     const beatLength = 4 / melody.beatType;
     const countInLength = opts.countIn ? melody.beatsPerMeasure * beatLength : 0;
-    const end = opts.loop ? loopEnd(melody.notes, sectionStart, sectionEnd, beatLength) : sectionEnd;
+    const end = opts.loop ? loopEnd(notes, 0, sectionEnd, beatLength) : sectionEnd;
 
     if (opts.countIn) {
       for (let b = 0; b < melody.beatsPerMeasure; b++) {
@@ -139,18 +137,17 @@ export class Player {
       }
     }
 
-    melody.notes.forEach((note, index) => {
-      if (note.start < sectionStart - 1e-6 || note.start >= sectionEnd - 1e-6) return;
-      const at = (countInLength + note.start - sectionStart) * quarter;
+    notes.forEach((note) => {
+      const at = (countInLength + note.start) * quarter;
       const length = Math.max(0.05, Math.min(note.duration, sectionEnd - note.start) * quarter * 0.95);
       const freq = Tone.Frequency(note.midi + opts.transpose, "midi").toFrequency();
       transport.schedule((time) => {
         v.triggerAttackRelease(freq, length, time);
-        Tone.getDraw().schedule(() => this.events.onNote?.(note, index), time);
+        Tone.getDraw().schedule(() => this.events.onNote?.(melody.notes[note.index], note.index), time);
       }, at);
     });
 
-    const total = (countInLength + end - sectionStart) * quarter;
+    const total = (countInLength + end) * quarter;
     if (opts.loop) {
       transport.loop = true;
       transport.loopStart = countInLength * quarter;
