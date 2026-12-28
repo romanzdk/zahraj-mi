@@ -1,15 +1,16 @@
 import "./style.css";
 import { unzipSync, strFromU8 } from "fflate";
 import { countEvent } from "./analytics";
-import { AiError, aiEnabled, checkAccess, codeFromUrl, recognizeWithAi, storeCode, storedCode, type AiAccess } from "./ai";
+import { AiError, checkAccess, codeFromUrl, recognizeWithAi, storeCode, storedCode, type AiAccess } from "./ai";
 import { applyTranslations, getLang, setLang, t, type Key, type Lang } from "./i18n";
 import { melodyRange, midiToName, parseMusicXml, type Melody } from "./melody";
 import { melodyToMidi } from "./midi";
 import { isIos } from "./device";
+import { diagnostics } from "./diagnostics";
 import { deleteSong, listSongs, saveSong, updateSong, type Song, type SongSettings } from "./library";
 import { Player, type InstrumentId } from "./player";
-import { diagnostics, RecognizeError, recognizeImage, type RecognizeStep } from "./recognize";
 import { ScoreView } from "./score";
+import { humanToken } from "./turnstile";
 import { fitToVoice, VOICES } from "./voice";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -24,18 +25,19 @@ const els = {
   previewImg: $<HTMLImageElement>("preview-img"),
   recognizeButton: $<HTMLButtonElement>("recognize-button"),
   resetButton: $<HTMLButtonElement>("reset-button"),
-  aiButton: $<HTMLButtonElement>("ai-button"),
+  turnstile: $("turnstile"),
+  aiRemaining: $("ai-remaining"),
+  more: $("more"),
+  moreButton: $<HTMLButtonElement>("more-button"),
+  moreThanks: $("more-thanks"),
   aiBox: $("ai-box"),
   aiInvite: $<HTMLDetailsElement>("ai-invite"),
   aiForm: $<HTMLFormElement>("ai-form"),
   aiCode: $<HTMLInputElement>("ai-code"),
   aiFormError: $("ai-form-error"),
-  aiActive: $("ai-active"),
-  aiActiveText: $("ai-active-text"),
   aiLogout: $<HTMLButtonElement>("ai-logout"),
   status: $("status"),
   statusText: $("status-text"),
-  statusProgress: $<HTMLProgressElement>("status-progress"),
   statusDetails: $<HTMLDetailsElement>("status-details"),
   statusLog: $("status-log"),
   copyLog: $<HTMLButtonElement>("copy-log"),
@@ -76,7 +78,10 @@ const state = {
   demo: false,
   playCounted: false,
   busy: false,
-  ai: null as (AiAccess & { code: string }) | null,
+  /** Invite code in use. */
+  code: null as string | null,
+  /** Songs left, as the server last said; null until asked. */
+  access: null as AiAccess | null,
   statusKey: null as { key: Key; vars: Record<string, string | number>; isError: boolean } | null,
 };
 
@@ -101,10 +106,9 @@ function setBusy(busy: boolean): void {
   state.busy = busy;
   els.recognizeButton.disabled = busy;
   els.resetButton.disabled = busy;
-  els.aiButton.disabled = busy;
   els.demoButton.disabled = busy;
   els.library.inert = busy;
-  if (!busy) els.statusProgress.hidden = true;
+  els.aiBox.inert = busy;
   renderStatus();
 }
 
@@ -127,129 +131,101 @@ function resetInput(): void {
   setStatus(null);
 }
 
-const RUN_KEY = "zahraj-mi.recognition";
-
-function storeRun(details: string | null): void {
-  try {
-    if (details === null) sessionStorage.removeItem(RUN_KEY);
-    else sessionStorage.setItem(RUN_KEY, details);
-  } catch {
-    // storage may be blocked
-  }
-}
-
-/** A run still marked as running after a page load means the page reloaded in the middle of it. */
-function reportInterruptedRun(): void {
-  let details: string | null = null;
-  try {
-    details = sessionStorage.getItem(RUN_KEY);
-  } catch {
-    return;
-  }
-  if (details === null) return;
-  storeRun(null);
-  setStatus("status.interrupted", {}, true, details);
-}
-
-async function runRecognition(): Promise<void> {
-  if (!state.image || state.busy) return;
-  if (typeof Worker === "undefined" || typeof WebAssembly === "undefined") {
-    setStatus("status.unsupported", {}, true);
-    return;
-  }
-  setBusy(true);
-  const started = performance.now();
-  let lastStep: RecognizeStep = { kind: "starting" };
-  const tick = window.setInterval(() => showStep(lastStep), 1000);
-  const showStep = (step: RecognizeStep) => {
-    lastStep = step;
-    const elapsed = t("status.elapsed", { s: Math.round((performance.now() - started) / 1000) });
-    if (step.kind === "models") {
-      setStatus("status.models", { loaded: step.loadedMb });
-      els.statusProgress.hidden = step.totalMb === 0;
-      els.statusProgress.value = step.totalMb ? (100 * step.loadedMb) / step.totalMb : 0;
-    } else if (step.kind === "reading") {
-      setStatus("status.reading", { done: Math.min(step.done + 1, step.total), total: step.total });
-      els.statusProgress.hidden = false;
-      els.statusProgress.value = (100 * step.done) / Math.max(1, step.total);
-    } else {
-      setStatus(step.kind === "retrying" ? "status.retrying" : "status.starting");
-      els.statusProgress.hidden = true;
-    }
-    els.statusText.textContent += ` ${elapsed}`;
-    storeRun(`last step ${step.kind} at ${elapsed}\n${diagnostics()}`);
-  };
-  try {
-    storeRun(`started\n${diagnostics()}`);
-    const image = state.image;
-    const xml = await recognizeImage(image, showStep);
-    await loadMusicXml(xml);
-    countEvent("rozpoznano");
-    setBusy(false);
-    setStatus("status.done");
-    remember(xml, image);
-  } catch (err) {
-    setBusy(false);
-    const details = err instanceof RecognizeError ? err.details : `${String(err)}\n${diagnostics()}`;
-    if (err instanceof RecognizeError && err.code === "not_music") setStatus("status.noNotes", {}, true, details);
-    else setStatus("status.error", { msg: err instanceof Error ? err.message : String(err) }, true, details);
-    console.error(err);
-  } finally {
-    window.clearInterval(tick);
-    storeRun(null);
-  }
+const MORE_KEY = "wantsMore";
+let wantsMore = false;
+try {
+  wantsMore = localStorage.getItem(MORE_KEY) !== null;
+} catch {
+  // storage may be blocked
 }
 
 function renderAi(): void {
-  els.aiBox.hidden = !aiEnabled;
-  els.aiButton.hidden = !state.ai;
-  els.aiActive.hidden = !state.ai;
-  els.aiInvite.hidden = Boolean(state.ai);
-  if (state.ai) els.aiActiveText.textContent = t("ai.active", { name: state.ai.name, n: state.ai.remaining });
+  const { access, code } = state;
+  const usedUp = !code && access?.remaining === 0;
+  els.recognizeButton.hidden = usedUp;
+  els.more.hidden = !usedUp;
+  els.moreButton.hidden = wantsMore;
+  els.moreThanks.textContent = wantsMore ? t("more.thanks") : "";
+  els.aiRemaining.hidden = !access || usedUp;
+  if (access) {
+    els.aiRemaining.textContent = code
+      ? t("ai.remainingInvite", { name: access.name ?? "", n: access.remaining })
+      : t("ai.remainingFree", { n: access.remaining });
+  }
+  els.aiInvite.hidden = Boolean(code);
+  els.aiLogout.hidden = !code;
 }
 
-async function activateAi(code: string, fromForm: boolean): Promise<void> {
-  els.aiFormError.hidden = true;
-  try {
-    const access = await checkAccess(code);
-    storeCode(code);
-    state.ai = { ...access, code };
-  } catch (err) {
-    state.ai = null;
-    if (err instanceof AiError && err.code === "invalid_code") storeCode(null);
-    if (fromForm || !(err instanceof AiError && err.code === "invalid_code")) {
-      els.aiInvite.open = true;
-      els.aiFormError.textContent = t(err instanceof AiError && err.code === "invalid_code" ? "ai.invalid" : "ai.offline");
-      els.aiFormError.hidden = false;
-    }
-  }
+async function loadAccess(): Promise<AiAccess> {
+  const code = state.code;
+  const access = await checkAccess(code);
+  if (state.code === code) state.access = access;
+  renderAi();
+  return access;
+}
+
+/** Shows how many songs are left; when the server does not answer, reading asks again and reports it. */
+function refreshAccess(): void {
+  loadAccess().catch(() => undefined);
+}
+
+function useCode(code: string | null, access: AiAccess | null = null): void {
+  storeCode(code);
+  state.code = code;
+  state.access = access;
   renderAi();
 }
 
-async function runAi(): Promise<void> {
-  if (!state.image || !state.ai || state.busy) return;
+async function activateAi(code: string): Promise<void> {
+  els.aiFormError.hidden = true;
+  try {
+    useCode(code, await checkAccess(code));
+  } catch (err) {
+    els.aiFormError.textContent = t(err instanceof AiError && err.code === "invalid_code" ? "ai.invalid" : "ai.offline");
+    els.aiFormError.hidden = false;
+  }
+}
+
+const AI_ERRORS: Partial<Record<string, Key>> = {
+  daily_limit: "ai.dailyLimit",
+  ip_limit: "ai.ipLimit",
+  busy: "ai.busy",
+  robot_check: "ai.robotCheck",
+  no_notes: "status.noNotes",
+  bad_image: "ai.badImage",
+  invalid_code: "ai.invalid",
+  offline: "ai.offline",
+};
+
+async function readNotes(): Promise<void> {
+  const { image, code } = state;
+  if (!image || state.busy) return;
   setBusy(true);
   setStatus("ai.working");
   try {
-    const { musicXml, remaining } = await recognizeWithAi(state.image, state.ai.code);
-    state.ai.remaining = remaining;
-    const image = state.image;
+    const access = state.access ?? (await loadAccess());
+    if (!code && access.remaining === 0) throw new AiError("free_used", "no free songs left");
+    const { musicXml, remaining } = await recognizeWithAi(image, code, () =>
+      humanToken(els.turnstile, access.siteKey ?? "", getLang()),
+    );
+    state.access = { ...access, remaining };
     await loadMusicXml(musicXml);
     countEvent("rozpoznano");
     setBusy(false);
-    setStatus("ai.done", { n: remaining });
+    setStatus("status.done");
     remember(musicXml, image);
   } catch (err) {
     setBusy(false);
-    if (err instanceof AiError && err.code === "daily_limit") {
-      state.ai.remaining = 0;
-      setStatus("ai.limit", {}, true);
-    } else if (err instanceof AiError && err.code === "invalid_code") {
-      storeCode(null);
-      state.ai = null;
-      setStatus("ai.invalid", {}, true);
+    const reason = err instanceof AiError ? err.code : "";
+    if (reason === "free_used") {
+      state.access = { ...state.access, remaining: 0 };
+      setStatus(null);
     } else {
-      setStatus("ai.error", { msg: err instanceof Error ? err.message : String(err) }, true, diagnostics());
+      const details = `${String(err)}\n${diagnostics()}`;
+      setStatus(AI_ERRORS[reason] ?? "ai.error", {}, true, details);
+      console.error(err);
+      if (reason === "invalid_code") useCode(null);
+      refreshAccess();
     }
   }
   renderAi();
@@ -257,7 +233,7 @@ async function runAi(): Promise<void> {
 
 async function loadMusicXml(xml: string, demo = false): Promise<void> {
   const melody = parseMusicXml(xml);
-  if (melody.notes.length === 0) throw new RecognizeError("not_music", "no notes", "");
+  if (melody.notes.length === 0) throw new AiError("no_notes", "no notes");
   player.reset();
   state.musicXml = xml;
   state.melody = melody;
@@ -547,7 +523,7 @@ for (const input of [els.cameraInput, els.fileInput]) {
     input.value = "";
     if (file) {
       showImage(file);
-      if (!state.ai) void runRecognition();
+      if (!state.access) refreshAccess();
     }
   });
 }
@@ -564,7 +540,7 @@ els.dropzone.addEventListener("drop", (e) => {
   if (!file) return;
   if (file.type.startsWith("image/")) {
     showImage(file);
-    if (!state.ai) void runRecognition();
+    if (!state.access) refreshAccess();
   } else {
     void openMusicXml(file);
   }
@@ -594,17 +570,21 @@ els.demoButton.addEventListener("click", async () => {
   await loadMusicXml(xml, true);
 });
 
-els.recognizeButton.addEventListener("click", () => void runRecognition());
-els.aiButton.addEventListener("click", () => void runAi());
+els.recognizeButton.addEventListener("click", () => void readNotes());
+els.moreButton.addEventListener("click", () => {
+  countEvent("chci-dalsi");
+  wantsMore = true;
+  store(() => localStorage.setItem(MORE_KEY, "1"));
+  renderAi();
+});
 els.aiForm.addEventListener("submit", (e) => {
   e.preventDefault();
   const code = els.aiCode.value.trim();
-  if (code) void activateAi(code, true);
+  if (code) void activateAi(code);
 });
 els.aiLogout.addEventListener("click", () => {
-  storeCode(null);
-  state.ai = null;
-  renderAi();
+  useCode(null);
+  if (state.image) refreshAccess();
 });
 els.copyLog.addEventListener("click", () => {
   void navigator.clipboard?.writeText(els.statusLog.textContent ?? "").then(() => {
@@ -727,8 +707,19 @@ $("library-ios").hidden = !isIos;
 
 applyTranslations();
 renderLanguage(getLang());
-reportInterruptedRun();
-if (aiEnabled) {
-  const code = codeFromUrl() ?? storedCode();
-  if (code) void activateAi(code, false);
+const urlCode = codeFromUrl();
+state.code = urlCode ?? storedCode();
+renderAi();
+if (state.code) {
+  loadAccess()
+    .then(() => {
+      if (urlCode) storeCode(urlCode);
+    })
+    .catch((err: unknown) => {
+      if (!(err instanceof AiError) || err.code !== "invalid_code") return;
+      useCode(null);
+      els.aiInvite.open = true;
+      els.aiFormError.textContent = t("ai.invalid");
+      els.aiFormError.hidden = false;
+    });
 }

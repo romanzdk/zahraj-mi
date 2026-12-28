@@ -5,14 +5,14 @@
  * (frame-ancestors, report-uri and sandbox are ignored in <meta> and warn in the console).
  *
  * Why non-obvious sources are needed:
- * - script-src 'wasm-unsafe-eval': WebAssembly compilation for homr-web (onnxruntime-web + opencv.js).
  * - script-src https://gc.zgo.at: GoatCounter analytics script (pinned with SRI in index.html).
- * - worker-src 'self' blob:: coi-serviceworker & homr-web module worker ('self'), plus Tone.js
- *   clock worker and onnxruntime-web wasm threads (blob:).
+ * - script-src, frame-src https://challenges.cloudflare.com: Turnstile robot check (Cloudflare changes the
+ *   script, so it cannot be pinned).
+ * - worker-src blob:: Tone.js clock worker.
  * - style-src 'unsafe-inline': OpenSheetMusicDisplay sets inline styles on rendered score/cursor nodes.
  * - img-src blob: data:: uploaded photo preview (URL.createObjectURL) and saved song thumbnails
  *   (canvas.toDataURL), plus https://zahrajmi.goatcounter.com for GoatCounter's <img> fallback.
- * - connect-src: own models/samples/demo ('self'), GoatCounter beacons, and optional VITE_AI_API_URL.
+ * - connect-src: own samples/demo ('self'), GoatCounter beacons, and VITE_AI_API_URL.
  */
 export function buildCsp(aiApiUrl?: string): string {
   const connectSources = ["'self'", "https://zahrajmi.goatcounter.com"];
@@ -24,8 +24,9 @@ export function buildCsp(aiApiUrl?: string): string {
 
   return [
     "default-src 'none'",
-    "script-src 'self' https://gc.zgo.at 'wasm-unsafe-eval'",
-    "worker-src 'self' blob:",
+    "script-src 'self' https://gc.zgo.at https://challenges.cloudflare.com",
+    "frame-src https://challenges.cloudflare.com",
+    "worker-src blob:",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' blob: data: https://zahrajmi.goatcounter.com",
     `connect-src ${connectSources.join(" ")}`,

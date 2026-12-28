@@ -10,8 +10,6 @@ Recognition quality is the hardest part. A good report has:
 - what you expected and what was played (the downloaded MusicXML helps),
 - browser and device.
 
-Problems in the recognition itself usually belong upstream in [homr](https://github.com/liebharc/homr) or [homr-web](https://github.com/jymen/homr-web); we will forward them.
-
 ## Development
 
 ```bash
@@ -24,7 +22,7 @@ Before opening a pull request:
 ```bash
 npm run typecheck
 npm test
-npm run models && npm run build && npm run test:e2e
+VITE_AI_API_URL=https://ai.invalid npm run build && npm run test:e2e
 ```
 
 Keep changes small and focused, add a unit test for logic changes, and describe in the PR what you checked.

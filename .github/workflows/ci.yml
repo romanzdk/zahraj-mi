@@ -47,31 +47,6 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
-  ai-ui:
-    name: AI reading UI (mocked Worker)
-    needs: test
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-        env:
-          VITE_AI_API_URL: https://ai.invalid
-      - run: npx playwright install --with-deps chromium
-      - run: npx playwright test e2e/ai.spec.ts --project chromium
-        env:
-          AI_E2E: "1"
-      - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with:
-          name: ai-ui-report
-          path: test-results/
-          retention-days: 14
-
   build:
     name: Build
     runs-on: ubuntu-latest
@@ -82,16 +57,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - name: Cache recognition models
-        uses: actions/cache@v6
-        with:
-          path: node_modules/.cache/homr-models
-          key: homr-models-${{ hashFiles('node_modules/homr-web/dist/models/manifest.js') }}
-      - name: Download and verify models
-        run: npm run models
       - run: npm run build
         env:
-          # Empty unless the repository variable is set: then the invite-only AI reading is hidden.
           VITE_AI_API_URL: ${{ vars.AI_API_URL }}
       - name: Upload site
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -108,7 +75,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [chromium, webkit, webkit-pages]
+        project: [chromium, webkit]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -116,15 +83,11 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - name: Cache recognition models
-        uses: actions/cache@v6
-        with:
-          path: node_modules/.cache/homr-models
-          key: homr-models-${{ hashFiles('node_modules/homr-web/dist/models/manifest.js') }}
-      - name: Download and verify models
-        run: npm run models
       - run: npm run build
-      - name: End-to-end tests (includes real note recognition)
+        env:
+          # The tests answer for the Worker themselves.
+          VITE_AI_API_URL: https://ai.invalid
+      - name: End-to-end tests
         run: npm run test:e2e -- --project ${{ matrix.project }}
       - name: Upload test report
         if: ${{ !cancelled() }}
@@ -139,7 +102,7 @@ jobs:
   deploy:
     name: Deploy to GitHub Pages
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: [test, build, e2e, worker, ai-ui]
+    needs: [test, build, e2e, worker]
     runs-on: ubuntu-latest
     permissions:
       pages: write

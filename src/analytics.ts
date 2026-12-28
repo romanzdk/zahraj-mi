@@ -4,7 +4,7 @@ declare global {
   }
 }
 
-export type AppEvent = "rozpoznano" | "prehrano" | "prehrano-ukazka";
+export type AppEvent = "rozpoznano" | "prehrano" | "prehrano-ukazka" | "chci-dalsi";
 
 /** No-op when count.js is blocked or has not loaded yet; GoatCounter itself ignores localhost. */
 export function countEvent(path: AppEvent): void {
