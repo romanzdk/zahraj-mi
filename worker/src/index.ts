@@ -100,7 +100,7 @@ export default {
           env.MODEL,
           images.image,
           images.crops,
-          "https://romanzdk.github.io/zahraj-mi/",
+          "https://zahrajnoty.cz/",
         );
         console.log(JSON.stringify({ who: name, model: result.model, crops: images.crops.length, cost: result.costUsd, tokens: result.outputTokens, seconds: result.seconds }));
         return json({ ...result, remaining: await usage.remaining(limit) });

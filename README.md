@@ -6,7 +6,7 @@ Everything runs in your browser – free, no sign-up, and your images stay on yo
 [![CI](https://github.com/romanzdk/zahraj-mi/actions/workflows/ci.yml/badge.svg)](https://github.com/romanzdk/zahraj-mi/actions/workflows/ci.yml)
 [![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 
-👉 **Try it: [romanzdk.github.io/zahraj-mi](https://romanzdk.github.io/zahraj-mi/)**
+👉 **Try it: [zahrajnoty.cz](https://zahrajnoty.cz/)**
 
 > 🇨🇿 *Zahraj mi* je česky „zahraj mi“. Vyfoť noty ze zpěvníku, aplikace je přečte a zahraje melodii, do které můžeš zpívat.
 > Můžeš zpomalit tempo, posunout tóninu podle svého hlasu, nechat si dát první tón nebo opakovat jen pár taktů. Přečtené písně si prohlížeč pamatuje i s nastavením, takže je příště pustíš bez focení.
