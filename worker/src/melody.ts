@@ -57,6 +57,9 @@ export const MELODY_SCHEMA = {
 
 const PITCH = /^([A-G])(##|#|bb|b)?(-?\d)$/;
 
+/** The picture has no notes in it (or none the model could read). */
+export class NoNotesError extends Error {}
+
 /** Checks the model's answer and throws a readable error when it is not a usable melody. */
 export function validateMelody(value: unknown): AiMelody {
   const m = value as AiMelody;
@@ -75,6 +78,6 @@ export function validateMelody(value: unknown): AiMelody {
       if (n.pitch !== "rest") notes++;
     }
   }
-  if (notes === 0) throw new Error("no notes found");
+  if (notes === 0) throw new NoNotesError("no notes found");
   return { ...m, title: String(m.title ?? ""), tempo: m.tempo > 0 && m.tempo < 400 ? m.tempo : 0 };
 }

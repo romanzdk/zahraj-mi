@@ -1,25 +1,29 @@
-# AI note reading (invite-only)
+# AI note reading
 
-The free app reads notes in the browser with homr. For blurry or tiny photos, invited people can also
-send the photo to an AI model. This Cloudflare Worker keeps the OpenRouter key, checks invite codes and
-limits how much each person can use per day.
+This Cloudflare Worker reads the notes for the web app. It keeps the OpenRouter key, checks for robots and
+limits how much is read, because every photo costs money.
 
 ```
-browser ──(photo + invite code)──► Worker ──► OpenRouter (zero data retention) ──► melody as JSON
-                                     │
-                                     ├── KV: invite codes
-                                     └── Durable Object: daily counter per code
+browser ──(photo + robot check, or invite code)──► Worker ──► OpenRouter (zero data retention) ──► melody as JSON
+                                                     │
+                                                     ├── Turnstile: is it a person?
+                                                     ├── KV: invite codes
+                                                     └── Durable Objects: counters
 ```
 
-- **Who can use it:** only people with an invite code. Each code is one person, revocable at any time.
-- **Cost control:** `DAILY_LIMIT` requests per code per day (default 20), counted atomically in a Durable Object
-  so parallel requests cannot slip past it. Each answer is capped at `MAX_OUTPUT_TOKENS` (16000, ~550 notes). Model in `MODEL` (wrangler.toml),
-  default `anthropic/claude-opus-5.5`: about $0.05–0.12 per photo.
-- **What is sent:** the whole photo plus 6 overlapping strips of it, enlarged. The model reads small noteheads
-  much better from the enlarged strips (see results below).
-- **Privacy:** OpenRouter is called with `provider.zdr = true` and `data_collection = "deny"`. The Worker logs
-  only who, model, number of image strips, cost and time (or the error text), never the image.
-- **Without this Worker** the web app hides everything about AI (`VITE_AI_API_URL` unset).
+- **Everybody** gets `FREE_LIMIT` songs (3) per browser, without signing up. The browser makes up a random id, so
+  clearing the site data gives new songs; that is why there are also the limits below.
+- **Invited people** have a code, no robot check and `DAILY_LIMIT` readings (20) a day.
+- **Cost control:** `IP_DAILY_LIMIT` readings (10) a day from one address without a code, and for everybody together
+  `TOTAL_DAILY_LIMIT` (30) a day and `TOTAL_MONTHLY_LIMIT` (330) a month, about 10 USD. Counted atomically in Durable
+  Objects, so parallel requests cannot slip past. **Set a monthly limit of 10 USD on the OpenRouter key too**; it is the
+  hard stop. A failed reading is given back to the person, but stays in the total.
+- **Model:** `MODEL` and `REASONING_EFFORT` in wrangler.toml, `openai/gpt-6.2-sol` with low effort: about $0.03 and 13–24 s per photo.
+- **What is sent:** the whole photo plus overlapping strips of it, enlarged. The model reads small noteheads
+  much better from the enlarged strips.
+- **Privacy:** OpenRouter is called with `provider.zdr = true` and `data_collection = "deny"`. The Worker never stores
+  or logs the image. IP addresses are stored only as a keyed hash. Counters delete themselves: per browser 365 days after
+  the last reading, per address and invite after 3 days.
 
 ## Setup (once)
 
@@ -28,12 +32,29 @@ cd worker
 npm ci
 npx wrangler login
 npx wrangler kv namespace create zahraj-mi-ai   # put the printed id into wrangler.toml
-npx wrangler secret put OPENROUTER_API_KEY
+npx wrangler secret put OPENROUTER_API_KEY      # a key with a monthly limit of 10 USD
+npx wrangler secret put TURNSTILE_SECRET_KEY    # from the Turnstile widget, see below
 npm run deploy                                  # prints https://zahraj-mi-ai.<account>.workers.dev
 ```
 
+Robot check: in the Cloudflare dashboard add a Turnstile widget (mode *Managed*) for the host name of the site, put its
+site key into `TURNSTILE_SITE_KEY` in wrangler.toml and its secret into `TURNSTILE_SECRET_KEY`. Without them only invited
+people can read.
+
 Then set the repository variable `AI_API_URL` (Settings → Secrets and variables → Actions → Variables)
-to the Worker URL and re-run the CI on `main`. The site then shows "I have an invite for AI reading".
+to the Worker URL and re-run the CI on `main`. Without it the site cannot read photos.
+
+## Running locally
+
+Put this into `worker/.dev.vars` (the Turnstile secret is Cloudflare's public test key, which lets everybody through):
+
+```
+OPENROUTER_API_KEY=...
+TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+TURNSTILE_SITE_KEY=1x00000000000000000000AA
+```
+
+Then `npx wrangler dev` serves the Worker on <http://localhost:8787>.
 
 ## Inviting people
 
@@ -45,11 +66,16 @@ It prints the `wrangler kv key put` command that stores the code, the link to se
 (`https://romanzdk.github.io/zahraj-mi/?kod=…`, the app stores the code and removes it from the address bar)
 and the command that revokes it.
 
-## Results (2026-11-25, 6 Czech songbook photos, private test set)
+## Results
+
+GPT 6.2 Sol with low effort was picked in December 2026: in a small test it matched every hand transcription, on the blurry
+photo too, for less money than Opus.
+
+The older comparison (2026-11-25, 6 Czech songbook photos, private test set), including homr, which the app used before:
 
 Similarity = share of melody pitches matching a hand transcription (edit distance).
 
-| Photo | homr (free, in browser) | Opus 5.5, page only | Sonnet 5.5, page + strips* | **Opus 5.5, page + strips** |
+| Photo | homr (in the browser) | Opus 5.5, page only | Sonnet 5.5, page + strips* | **Opus 5.5, page + strips** |
 |---|---|---|---|---|
 | Vánoční (464 px, blurry) | 74 % | 36 % | 45 % | **97 %** |
 | U stromečku | 100 % | 100 % | | 100 % |
@@ -63,7 +89,7 @@ Similarity = share of melody pitches matching a hand transcription (edit distanc
 ## Measuring a model
 
 ```bash
-OPENROUTER_API_KEY=... npm run eval -- ../path/to/photos anthropic/claude-sonnet-5.5,anthropic/claude-opus-5.5
+OPENROUTER_API_KEY=... EFFORT=low npm run eval -- ../path/to/photos openai/gpt-6.2-sol,anthropic/claude-sonnet-5.5
 ```
 
 Photos can have `<name>.txt` next to them with the expected MIDI pitches; the report (`eval-results/summary.md`)

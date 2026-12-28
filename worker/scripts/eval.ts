@@ -1,17 +1,17 @@
 // Measures AI note reading on a folder of photos, sending the same page + enlarged parts the app sends.
-// OPENROUTER_API_KEY=... node scripts/eval.ts <dir> [model,model,...] [outDir]
+// OPENROUTER_API_KEY=... [EFFORT=low] node scripts/eval.ts <dir> [model,model,...] [outDir]
 // <dir> holds images and optional <name>.txt files with the expected MIDI pitches.
 // Needs `npm ci` in the repository root too (for the image cropping).
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, extname, join } from "node:path";
 import { cropBoxes, cropScale } from "../../src/crops.ts";
-import { similarity } from "../../e2e/similarity.ts";
+import { similarity } from "./similarity.ts";
 import { recognizeWithModel } from "../src/openrouter.ts";
 
 const { Resvg } = createRequire(new URL("../../package.json", import.meta.url).pathname)("@resvg/resvg-js");
 
-const [dir, modelList = "anthropic/claude-opus-5.5", outDir = "eval-results"] = process.argv.slice(2);
+const [dir, modelList = "openai/gpt-6.2-sol", outDir = "eval-results"] = process.argv.slice(2);
 const key = process.env.OPENROUTER_API_KEY;
 if (!dir || !key) {
   console.error("Usage: OPENROUTER_API_KEY=... node scripts/eval.ts <dir> [models] [outDir]");
@@ -60,7 +60,7 @@ for (const model of modelList.split(",")) {
     const parts = crops(bytes, mime);
     const label = String(parts.length);
     try {
-      const r = await recognizeWithModel(key, model, `data:${mime};base64,${bytes.toString("base64")}`, parts, "https://github.com/romanzdk/zahraj-mi");
+      const r = await recognizeWithModel(key, model, `data:${mime};base64,${bytes.toString("base64")}`, parts, "https://github.com/romanzdk/zahraj-mi", process.env.EFFORT);
       const got = r.melody.measures.flatMap((m) => m.notes).filter((n) => n.pitch !== "rest").map((n) => toMidi(n.pitch));
       const truthFile = join(dir, `${name}.txt`);
       const sim = existsSync(truthFile)

@@ -4,8 +4,18 @@ compatibility_date = "2026-11-01"
 
 [vars]
 ALLOWED_ORIGINS = "https://romanzdk.github.io,http://localhost:5173,http://localhost:4173"
-MODEL = "anthropic/claude-opus-5.5"
+MODEL = "openai/gpt-6.2-sol"
+REASONING_EFFORT = "low"
+# Public key of the Turnstile widget; its secret is TURNSTILE_SECRET_KEY below.
+TURNSTILE_SITE_KEY = ""
+# Songs per browser without an invite, ever.
+FREE_LIMIT = "3"
+# Readings per day: per invite code, per IP address (a school shares one), and by everybody together.
 DAILY_LIMIT = "20"
+IP_DAILY_LIMIT = "10"
+TOTAL_DAILY_LIMIT = "30"
+# About 10 USD at 0.03 USD per photo. The hard stop is the monthly limit set on the OpenRouter key.
+TOTAL_MONTHLY_LIMIT = "330"
 
 # Invite codes ("code:<code>" -> name).
 # Create once: npx wrangler kv namespace create zahraj-mi-ai, then put its id here.
@@ -13,7 +23,7 @@ DAILY_LIMIT = "20"
 binding = "KV"
 id = "6c9ea1e8bbb24531a314c70686322bd2"
 
-# Daily usage counter, one object per invite code (atomic, unlike KV).
+# Usage counters: one object per invite code, visitor, IP address and for the total (atomic, unlike KV).
 [[durable_objects.bindings]]
 name = "USAGE"
 class_name = "DailyUsage"
@@ -22,4 +32,4 @@ class_name = "DailyUsage"
 tag = "v1"
 new_sqlite_classes = ["DailyUsage"]
 
-# Secret, not committed: npx wrangler secret put OPENROUTER_API_KEY
+# Secrets, not committed: npx wrangler secret put OPENROUTER_API_KEY (and TURNSTILE_SECRET_KEY)

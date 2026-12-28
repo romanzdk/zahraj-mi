@@ -21,27 +21,45 @@ function usageNamespace(): Env["USAGE"] {
     get(name: string) {
       if (!objects.has(name)) {
         const kv = new Map<string, unknown>();
-        const ctx = { storage: { kv: { get: (k: string) => kv.get(k), put: (k: string, v: unknown) => void kv.set(k, v) } } };
+        const ctx = {
+          storage: {
+            kv: { get: (k: string) => kv.get(k), put: (k: string, v: unknown) => void kv.set(k, v) },
+            setAlarm: async () => undefined,
+            deleteAll: async () => kv.clear(),
+          },
+        };
         objects.set(name, new DailyUsage(ctx as never, {} as never));
       }
       const o = objects.get(name)!;
-      return { remaining: async (l: number) => o.remaining(l), take: async (l: number) => o.take(l) };
+      return {
+        remaining: async (l: number, p: string) => o.remaining(l, p),
+        take: async (l: number, p: string, d: number) => o.take(l, p, d),
+        giveBack: async (p: string) => o.giveBack(p),
+      };
     },
   } as unknown as Env["USAGE"];
 }
 
-function env(codes: Record<string, string> = { "abc123": "Jana" }, limit = "2"): Env {
+function env(codes: Record<string, string> = { "abc123": "Jana" }, limit = "2", over: Partial<Env> = {}): Env {
   const store = new Map(Object.entries(codes).map(([c, n]) => [`code:${c}`, n]));
   return {
     OPENROUTER_API_KEY: "test",
     ALLOWED_ORIGINS: "https://romanzdk.github.io",
     MODEL: "test/model",
+    REASONING_EFFORT: "low",
+    TURNSTILE_SITE_KEY: "site-key",
+    TURNSTILE_SECRET_KEY: "turnstile-secret",
     DAILY_LIMIT: limit,
+    FREE_LIMIT: "3",
+    IP_DAILY_LIMIT: "10",
+    TOTAL_DAILY_LIMIT: "30",
+    TOTAL_MONTHLY_LIMIT: "330",
     KV: {
       get: async (k: string) => store.get(k) ?? null,
       put: async (k: string, v: string) => void store.set(k, v),
     } as unknown as KVNamespace,
     USAGE: usageNamespace(),
+    ...over,
   };
 }
 
@@ -122,6 +140,174 @@ describe("daily limit under parallel requests", () => {
     );
     expect(res.status).toBe(502);
     expect(((await res.json()) as { message: string }).message).toMatch(/too long/);
+  });
+});
+
+describe("reading without an invite", () => {
+  const melody = { title: "", keyFifths: 0, beats: 4, beatType: 4, tempo: 0, measures: [{ notes: [{ pitch: "C4", duration: 4, lyric: "" }] }] };
+  const answer = (m: unknown = melody) => Response.json({ choices: [{ message: { content: JSON.stringify(m) } }], usage: { cost: 0.03, completion_tokens: 50 } });
+  const ANNA = "11111111-1111-4111-8111-111111111111";
+  const visitor = (n: number) => `22222222-2222-4222-8222-${String(n).padStart(12, "0")}`;
+
+  /** Turnstile accepts the token "human"; `model` answers for OpenRouter. */
+  function stubServices(model: () => Response | Promise<Response> = answer) {
+    const openRouter = vi.fn(async (_init: RequestInit) => model());
+    const siteverify = vi.fn(async (init: RequestInit) => {
+      const { secret, response } = JSON.parse(String(init.body)) as { secret: string; response: string };
+      return Response.json({ success: secret === "turnstile-secret" && response === "human" });
+    });
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => (url.includes("siteverify") ? siteverify(init) : openRouter(init)));
+    return { openRouter, siteverify };
+  }
+
+  const read = async (e: Env, { id = ANNA, ip = "192.0.2.1", token = "human" } = {}) => {
+    const res = await worker.fetch(
+      req("/api/recognize", {
+        method: "POST",
+        headers: { "X-Visitor": id, "CF-Connecting-IP": ip },
+        body: JSON.stringify({ image: "data:image/jpeg;base64,AAAA", turnstile: token }),
+      }),
+      e,
+    );
+    return { status: res.status, body: (await res.json()) as { error?: string; remaining?: number } };
+  };
+  const me = async (e: Env, id?: string) =>
+    (await worker.fetch(req("/api/me", { headers: id ? { "X-Visitor": id } : {} }), e)).json();
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("offers the free songs to a newcomer", async () => {
+    expect(await me(env())).toEqual({ remaining: 3, siteKey: "site-key" });
+  });
+
+  it("reads three songs and refuses the fourth without calling the model", async () => {
+    const { openRouter } = stubServices();
+    const e = env();
+    for (const left of [2, 1, 0]) expect(await read(e)).toMatchObject({ status: 200, body: { remaining: left } });
+    expect(await read(e)).toEqual({ status: 402, body: { error: "free_used" } });
+    expect(openRouter).toHaveBeenCalledTimes(3);
+    expect(await me(e, ANNA)).toMatchObject({ remaining: 0 });
+    expect(await read(e, { id: visitor(1) })).toMatchObject({ status: 200, body: { remaining: 2 } });
+  });
+
+  it("lets only three of many parallel requests through", async () => {
+    stubServices(async () => {
+      await new Promise((r) => setTimeout(r, 5));
+      return answer();
+    });
+    const e = env();
+    const statuses = (await Promise.all(Array.from({ length: 8 }, () => read(e)))).map((r) => r.status).sort();
+    expect(statuses).toEqual([200, 200, 200, 402, 402, 402, 402, 402]);
+  });
+
+  it("does not charge the visitor for a failed reading", async () => {
+    let model = () => new Response("{}", { status: 500 });
+    stubServices(() => model());
+    const e = env();
+    expect(await read(e)).toMatchObject({ status: 502, body: { error: "model_failed" } });
+    model = () => answer({ ...melody, measures: [{ notes: [{ pitch: "rest", duration: 4, lyric: "" }] }] });
+    expect(await read(e)).toMatchObject({ status: 422, body: { error: "no_notes" } });
+    expect(await me(e, ANNA)).toMatchObject({ remaining: 3 });
+  });
+
+  it("keeps details of the AI account out of the answer", async () => {
+    stubServices(() => Response.json({ error: { message: "Key limit exceeded for key abc" } }, { status: 403 }));
+    expect(await read(env())).toEqual({ status: 503, body: { error: "busy" } });
+  });
+
+  it("counts failed readings into the common limit, because they cost money too", async () => {
+    stubServices(() => new Response("{}", { status: 500 }));
+    const e = env({}, "2", { TOTAL_DAILY_LIMIT: "2" });
+    await read(e, { id: visitor(1), ip: "192.0.2.1" });
+    await read(e, { id: visitor(2), ip: "192.0.2.2" });
+    expect(await read(e, { id: visitor(3), ip: "192.0.2.3" })).toEqual({ status: 503, body: { error: "busy" } });
+  });
+
+  it("refuses robots before anything is counted or paid", async () => {
+    const { openRouter } = stubServices();
+    const e = env();
+    expect(await read(e, { token: "robot" })).toEqual({ status: 403, body: { error: "robot_check" } });
+    expect(await read(e, { token: "" })).toEqual({ status: 403, body: { error: "robot_check" } });
+    expect(openRouter).not.toHaveBeenCalled();
+    expect(await me(e, ANNA)).toMatchObject({ remaining: 3 });
+  });
+
+  it("refuses everyone when the robot check is not configured or not answering", async () => {
+    const { openRouter } = stubServices();
+    expect((await read(env({}, "2", { TURNSTILE_SECRET_KEY: "" }))).status).toBe(403);
+    vi.stubGlobal("fetch", async () => {
+      throw new TypeError("network");
+    });
+    expect((await read(env())).status).toBe(403);
+    expect(openRouter).not.toHaveBeenCalled();
+  });
+
+  it("slows down one address, also across the addresses of one IPv6 network", async () => {
+    stubServices();
+    const e = env({}, "2", { IP_DAILY_LIMIT: "2" });
+    await read(e, { id: visitor(1), ip: "2001:db8:1:2::1" });
+    await read(e, { id: visitor(2), ip: "2001:db8:1:2:ffff::9" });
+    expect(await read(e, { id: visitor(3), ip: "2001:db8:1:2::3" })).toEqual({ status: 429, body: { error: "ip_limit" } });
+    expect(await me(e, visitor(3))).toMatchObject({ remaining: 3 });
+    expect((await read(e, { id: visitor(3), ip: "2001:db8:1:3::3" })).status).toBe(200);
+  });
+
+  it.each(["TOTAL_DAILY_LIMIT", "TOTAL_MONTHLY_LIMIT"] as const)("stops everyone, invited people included, at %s", async (limit) => {
+    const { openRouter } = stubServices();
+    const e = env({ abc123: "Jana" }, "20", { [limit]: "1" });
+    expect((await read(e)).status).toBe(200);
+    expect(await read(e, { id: visitor(1), ip: "192.0.2.2" })).toEqual({ status: 503, body: { error: "busy" } });
+    expect(await me(e, visitor(1))).toMatchObject({ remaining: 3 });
+    const invited = await worker.fetch(
+      req("/api/recognize", { method: "POST", headers: { Authorization: "Bearer abc123" }, body: JSON.stringify({ image: "data:image/jpeg;base64,AAAA" }) }),
+      e,
+    );
+    expect(invited.status).toBe(503);
+    expect(openRouter).toHaveBeenCalledTimes(1);
+  });
+
+  it("wants a proper visitor id and does not let a wrong invite code fall back to the free songs", async () => {
+    stubServices();
+    expect(await read(env(), { id: "me" })).toEqual({ status: 400, body: { error: "bad_visitor" } });
+    const res = await worker.fetch(req("/api/me", { headers: { Authorization: "Bearer nope12", "X-Visitor": ANNA } }), env());
+    expect(res.status).toBe(401);
+  });
+
+  it("asks for the configured effort and only for providers that keep nothing", async () => {
+    const { openRouter } = stubServices();
+    await read(env());
+    const sent = JSON.parse(String(openRouter.mock.calls[0][0].body));
+    expect(sent.reasoning).toEqual({ effort: "low" });
+    expect(sent.provider).toMatchObject({ zdr: true, data_collection: "deny" });
+  });
+});
+
+describe("DailyUsage", () => {
+  it("forgets a finished period, never goes below zero and deletes itself", async () => {
+    const kv = new Map<string, unknown>();
+    const alarms: number[] = [];
+    const usage = new DailyUsage(
+      {
+        storage: {
+          kv: { get: (k: string) => kv.get(k), put: (k: string, v: unknown) => void kv.set(k, v) },
+          setAlarm: async (at: number) => void alarms.push(at),
+          deleteAll: async () => kv.clear(),
+        },
+      } as never,
+      {} as never,
+    );
+    expect(usage.take(1, "2026-12-28", 3)).toBe(true);
+    expect(usage.take(1, "2026-12-28", 3)).toBe(false);
+    expect(usage.take(1, "2026-12-29", 3)).toBe(true);
+    usage.giveBack("2026-12-28");
+    expect(usage.remaining(1, "2026-12-29")).toBe(0);
+    usage.giveBack("2026-12-29");
+    usage.giveBack("2026-12-29");
+    expect(usage.remaining(1, "2026-12-29")).toBe(1);
+    expect(alarms).toHaveLength(2);
+    expect(alarms[0]).toBeGreaterThan(Date.now() + 2.9 * 86_400_000);
+    await usage.alarm();
+    expect(kv.size).toBe(0);
   });
 });
 

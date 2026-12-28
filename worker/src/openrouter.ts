@@ -23,6 +23,12 @@ Return only the JSON object. tempo is quarter notes per minute if printed, other
 /** The demo page (30 notes) takes ~900 output tokens, ~28 per note; this leaves room for ~550 notes. */
 export const MAX_OUTPUT_TOKENS = 16000;
 
+/** Shorter than the page waits (see src/ai.ts), so a reading that hangs is still given back to the visitor. */
+const MODEL_TIMEOUT_MS = 100_000;
+
+/** The prepaid money or the key's monthly limit is used up. */
+export class BudgetError extends Error {}
+
 export interface RecognizeResult {
   melody: AiMelody;
   model: string;
@@ -52,10 +58,12 @@ export async function recognizeWithModel(
   imageDataUrl: string,
   crops: readonly string[],
   referer: string,
+  effort?: string,
 ): Promise<RecognizeResult> {
   const started = Date.now();
   const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
+    signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
     headers: {
       Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
@@ -69,6 +77,7 @@ export async function recognizeWithModel(
         { role: "user", content: userContent(imageDataUrl, crops) },
       ],
       max_tokens: MAX_OUTPUT_TOKENS,
+      ...(effort ? { reasoning: { effort } } : {}),
       response_format: { type: "json_schema", json_schema: { name: "melody", strict: true, schema: MELODY_SCHEMA } },
       provider: { zdr: true, data_collection: "deny", require_parameters: true },
       usage: { include: true },
@@ -79,6 +88,9 @@ export async function recognizeWithModel(
     usage?: { cost?: number; completion_tokens?: number };
     error?: { message?: string };
   } | null;
+  if (res.status === 402 || (res.status === 403 && /limit/i.test(body?.error?.message ?? ""))) {
+    throw new BudgetError(`OpenRouter ${res.status}: ${body?.error?.message ?? ""}`);
+  }
   if (!res.ok || !body) throw new Error(`OpenRouter ${res.status}: ${body?.error?.message ?? "no answer"}`);
   if (body.choices?.[0]?.finish_reason === "length") throw new Error("the melody is too long to read in one go");
   const content = body.choices?.[0]?.message?.content;
