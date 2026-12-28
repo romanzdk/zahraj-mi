@@ -1,6 +1,8 @@
 name = "zahraj-mi-ai"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
+# Tells the Worker when a visitor leaves during a reading, so the song can be given back.
+compatibility_flags = ["enable_request_signal"]
 
 [vars]
 ALLOWED_ORIGINS = "https://romanzdk.github.io,http://localhost:5173,http://localhost:4173"

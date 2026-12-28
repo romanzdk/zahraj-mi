@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+const waiting: Promise<unknown>[] = [];
 vi.mock("cloudflare:workers", () => ({
+  waitUntil: (p: Promise<unknown>) => void waiting.push(p),
   DurableObject: class {
     constructor(
       readonly ctx: unknown,
@@ -343,5 +345,36 @@ describe("validateMelody", () => {
     expect(() => validateMelody({ ...good, measures: [{ notes: [{ pitch: "C4", duration: 0, lyric: "" }] }] })).toThrow(/duration/);
     expect(() => validateMelody({ ...good, beatType: 3 })).toThrow(/time/);
     expect(() => validateMelody({ ...good, measures: [{ notes: [{ pitch: "rest", duration: 1, lyric: "" }] }] })).toThrow(/no notes/);
+  });
+});
+
+describe("a visitor who leaves during the reading", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("gets the song back once, the money cap keeps it", async () => {
+    const leave = new AbortController();
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (url.includes("siteverify")) return Response.json({ success: true });
+      leave.abort();
+      return Response.json({ error: { message: "boom" } }, { status: 500 });
+    });
+    const e = env();
+    const visitor = { "X-Visitor": "11111111-2222-4333-8444-555555555555" };
+    const usage = (name: string) => e.USAGE.get(e.USAGE.idFromName(name));
+    await usage(`visitor:${visitor["X-Visitor"]}`).take(3, "ever", 1);
+    await worker.fetch(
+      req("/api/recognize", {
+        method: "POST",
+        headers: visitor,
+        signal: leave.signal,
+        body: JSON.stringify({ image: "data:image/jpeg;base64,AAAA", turnstile: "t" }),
+      }),
+      e,
+    );
+    await Promise.all(waiting);
+    const me = await worker.fetch(req("/api/me", { headers: visitor }), e);
+    expect(await me.json()).toMatchObject({ remaining: 2 });
+    expect(await usage("all:day").remaining(30, new Date().toISOString().slice(0, 10))).toBe(29);
+    expect(waiting).toHaveLength(1);
   });
 });

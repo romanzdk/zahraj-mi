@@ -69,6 +69,9 @@ function visitorId(create: boolean): string | null {
   return visitor;
 }
 
+/** Whether this browser has read a photo without an invite before. */
+export const isKnownVisitor = (): boolean => visitorId(false) !== null;
+
 /** Takes ?kod=… (or ?code=…) from an invite link, stores it and removes it from the address bar. */
 export function codeFromUrl(): string | null {
   const url = new URL(location.href);

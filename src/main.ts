@@ -1,7 +1,7 @@
 import "./style.css";
 import { unzipSync, strFromU8 } from "fflate";
 import { countEvent } from "./analytics";
-import { AiError, checkAccess, codeFromUrl, recognizeWithAi, storeCode, storedCode, type AiAccess } from "./ai";
+import { AiError, checkAccess, codeFromUrl, isKnownVisitor, recognizeWithAi, storeCode, storedCode, type AiAccess } from "./ai";
 import { applyTranslations, getLang, setLang, t, type Key, type Lang } from "./i18n";
 import { melodyRange, midiToName, parseMusicXml, type Melody } from "./melody";
 import { melodyToMidi } from "./midi";
@@ -112,14 +112,18 @@ function setBusy(busy: boolean): void {
   renderStatus();
 }
 
-function showImage(file: Blob): void {
+const scrollTo = (el: HTMLElement, block: ScrollLogicalPosition = "start") => el.scrollIntoView({ behavior: "smooth", block });
+
+/** The demo is only shown: its notes come from a file, so there is nothing to read. */
+function showImage(file: Blob, demo = false): void {
   if (state.imageUrl) URL.revokeObjectURL(state.imageUrl);
-  state.image = file;
+  state.image = demo ? null : file;
   state.imageUrl = URL.createObjectURL(file);
   els.previewImg.src = state.imageUrl;
   els.preview.hidden = false;
   els.dropzone.hidden = true;
   setStatus(null);
+  renderAi();
 }
 
 function resetInput(): void {
@@ -142,7 +146,7 @@ try {
 function renderAi(): void {
   const { access, code } = state;
   const usedUp = !code && access?.remaining === 0;
-  els.recognizeButton.hidden = usedUp;
+  els.recognizeButton.hidden = usedUp || !state.image;
   els.more.hidden = !usedUp;
   els.moreButton.hidden = wantsMore;
   els.moreThanks.textContent = wantsMore ? t("more.thanks") : "";
@@ -202,18 +206,26 @@ async function readNotes(): Promise<void> {
   if (!image || state.busy) return;
   setBusy(true);
   setStatus("ai.working");
+  scrollTo(els.status, "nearest");
+  let done = false;
   try {
     const access = state.access ?? (await loadAccess());
     if (!code && access.remaining === 0) throw new AiError("free_used", "no free songs left");
-    const { musicXml, remaining } = await recognizeWithAi(image, code, () =>
-      humanToken(els.turnstile, access.siteKey ?? "", getLang()),
-    );
+    const { musicXml, remaining } = await recognizeWithAi(image, code, async () => {
+      const token = await humanToken(els.turnstile, access.siteKey ?? "", getLang(), () => {
+        setStatus("ai.confirmHuman");
+        scrollTo(els.status, "nearest");
+      });
+      setStatus("ai.working");
+      return token;
+    });
     state.access = { ...access, remaining };
     await loadMusicXml(musicXml);
     countEvent("rozpoznano");
     setBusy(false);
     setStatus("status.done");
     remember(musicXml, image);
+    done = true;
   } catch (err) {
     setBusy(false);
     const reason = err instanceof AiError ? err.code : "";
@@ -229,6 +241,9 @@ async function readNotes(): Promise<void> {
     }
   }
   renderAi();
+  // Above the player, so that the songs left (or the offer) and the player are both on the screen.
+  if (done) scrollTo(els.more.hidden ? els.aiRemaining : els.more);
+  else scrollTo(els.more.hidden ? els.status : els.more, "nearest");
 }
 
 async function loadMusicXml(xml: string, demo = false): Promise<void> {
@@ -250,7 +265,6 @@ async function loadMusicXml(xml: string, demo = false): Promise<void> {
   els.playerCard.hidden = false;
   renderPlayer();
   await scoreView.show(xml);
-  els.playerCard.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 function renderPlayer(): void {
@@ -493,6 +507,7 @@ async function openSong(song: Song): Promise<void> {
   resetInput();
   try {
     await loadMusicXml(song.xml);
+    scrollTo(els.playerCard);
   } catch (err) {
     setStatus("status.badFile", { msg: err instanceof Error ? err.message : String(err) }, true);
     return;
@@ -550,6 +565,7 @@ async function openMusicXml(file: File): Promise<void> {
   try {
     const xml = await readMusicXmlFile(file);
     await loadMusicXml(xml);
+    scrollTo(els.playerCard);
     setStatus(null);
     remember(xml, null, file.name.replace(/\.(musicxml|xml|mxl)$/i, ""));
   } catch (err) {
@@ -566,8 +582,9 @@ els.xmlInput.addEventListener("change", () => {
 els.demoButton.addEventListener("click", async () => {
   const base = `${import.meta.env.BASE_URL}demo/oda-na-radost`;
   const [img, xml] = await Promise.all([fetch(`${base}.png`).then((r) => r.blob()), fetch(`${base}.musicxml`).then((r) => r.text())]);
-  showImage(img);
+  showImage(img, true);
   await loadMusicXml(xml, true);
+  scrollTo(els.playerCard);
 });
 
 els.recognizeButton.addEventListener("click", () => void readNotes());
@@ -722,4 +739,6 @@ if (state.code) {
       els.aiFormError.textContent = t("ai.invalid");
       els.aiFormError.hidden = false;
     });
+} else if (isKnownVisitor()) {
+  refreshAccess();
 }

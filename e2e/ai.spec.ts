@@ -147,7 +147,7 @@ test("the demo and MusicXML work with no free songs left", async ({ page }) => {
 for (const [reply, text] of [
   [fail(422, "no_notes"), "žádné noty"],
   [fail(502, "model_failed"), "Čtení se nepovedlo"],
-  [fail(503, "busy"), "Dnes už je na čtení not plno"],
+  [fail(503, "busy"), "Na čtení not je teď plno"],
   [fail(429, "ip_limit"), "Z tvého připojení"],
   [fail(403, "robot_check"), "nejsi robot"],
 ] as const) {
@@ -177,6 +177,69 @@ test("a blocked or failed robot check sends nothing to the Worker", async ({ pag
   await page.locator("#recognize-button").click();
   await expect(page.locator("#status-log")).toContainText("300030");
   expect(seen.reads).toHaveLength(0);
+});
+
+test("the demo is never sent and never costs a song", async ({ page }) => {
+  await mockTurnstile(page);
+  const seen = await mockWorker(page, free(3), [read(2)]);
+  await openCzech(page);
+  await page.locator("#demo-button").click();
+  await expect(page.locator("#player-card")).toBeVisible();
+  await expect(page.locator("#preview-img")).toBeVisible();
+  await expect(page.locator("#recognize-button")).toBeHidden();
+  await page.locator("#reset-button").click();
+  await pickPhoto(page);
+  await expect(page.locator("#recognize-button")).toBeVisible();
+  expect(seen.reads).toHaveLength(0);
+});
+
+test("on a phone the progress, the songs left and the offer are on the screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await mockTurnstile(page, `setTimeout(() => o.callback("token"), 1500)`);
+  await mockWorker(page, free(2), [read(1), read(0)]);
+  await openCzech(page);
+  await pickPhoto(page);
+  await page.locator("#recognize-button").click();
+  await expect(page.locator("#status.working")).toBeInViewport({ ratio: 0.95, timeout: 1400 });
+  await expect(page.locator("#status-text")).toContainText("Zkontroluj noty");
+  await expect(page.locator("#ai-remaining")).toBeInViewport({ ratio: 0.95 });
+  await expect(page.locator("#play-button")).toBeInViewport({ ratio: 0.95 });
+  await page.locator("#recognize-button").click();
+  await expect(page.locator("#more")).toBeInViewport({ ratio: 0.95 });
+  await expect(page.locator("#status-text")).toBeInViewport({ ratio: 0.95 });
+});
+
+test("a returning visitor with no songs left sees the offer right away", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("visitorId", "11111111-2222-4333-8444-555555555555"));
+  await mockWorker(page, free(0));
+  await openCzech(page);
+  await expect(page.locator("#more")).toBeVisible();
+});
+
+test("says so when the robot check needs a tap, and gives up when it hangs", async ({ page }) => {
+  await page.clock.install();
+  await mockTurnstile(page, `o["before-interactive-callback"]()`);
+  await mockWorker(page, free(3), [read(2)]);
+  await openCzech(page);
+  await pickPhoto(page);
+  await page.locator("#recognize-button").click();
+  await page.clock.runFor(100);
+  await expect(page.locator("#status-text")).toContainText("Potvrď");
+  await page.clock.runFor(180_000);
+  await expect(page.locator("#status.error")).toContainText("nejsi robot");
+});
+
+test("a robot check script that never arrives ends with an error", async ({ page }) => {
+  await page.clock.install();
+  const asked = page.waitForRequest("https://challenges.cloudflare.com/**");
+  await page.route("https://challenges.cloudflare.com/**", () => undefined);
+  await mockWorker(page, free(3), [read(2)]);
+  await openCzech(page);
+  await pickPhoto(page);
+  await page.locator("#recognize-button").click();
+  await asked;
+  await page.clock.runFor(31_000);
+  await expect(page.locator("#status.error")).toContainText("nejsi robot");
 });
 
 test("a file that is not a picture is refused before anything is sent", async ({ page }) => {

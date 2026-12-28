@@ -30,20 +30,26 @@ let loading: Promise<void> | null = null;
 function load(): Promise<void> {
   loading ??= new Promise<void>((resolve, reject) => {
     const script = document.createElement("script");
-    script.src = SCRIPT;
-    script.onload = () => resolve();
-    script.onerror = () => {
+    const fail = () => {
+      window.clearTimeout(timer);
       script.remove();
       loading = null;
       reject(new Error("turnstile script did not load"));
     };
+    const timer = window.setTimeout(fail, QUIET_MS);
+    script.src = SCRIPT;
+    script.onload = () => {
+      window.clearTimeout(timer);
+      resolve();
+    };
+    script.onerror = fail;
     document.head.append(script);
   });
   return loading;
 }
 
-/** A one-time token for one reading. `box` must be visible: Turnstile may show a checkbox in it. */
-export async function humanToken(box: HTMLElement, siteKey: string, language: string): Promise<string> {
+/** A one-time token for one reading. `box` must be visible: Turnstile may show a checkbox in it, `onAsk` says when. */
+export async function humanToken(box: HTMLElement, siteKey: string, language: string, onAsk: () => void): Promise<string> {
   await load();
   const turnstile = window.turnstile;
   if (!turnstile) throw new Error("turnstile is missing");
@@ -65,7 +71,10 @@ export async function humanToken(box: HTMLElement, siteKey: string, language: st
           reject(new Error(`turnstile error ${code}`));
           return true;
         },
-        "before-interactive-callback": () => limit(INTERACTIVE_MS),
+        "before-interactive-callback": () => {
+          limit(INTERACTIVE_MS);
+          onAsk();
+        },
       });
     });
   } finally {

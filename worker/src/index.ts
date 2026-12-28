@@ -1,4 +1,4 @@
-import { DurableObject } from "cloudflare:workers";
+import { DurableObject, waitUntil } from "cloudflare:workers";
 import { NoNotesError } from "./melody.ts";
 import { BudgetError, recognizeWithModel } from "./openrouter.ts";
 
@@ -211,6 +211,14 @@ export default {
         return json({ error: full.error }, full.status);
       }
       const who = name ?? "visitor";
+      let settled = false;
+      const giveBack = async () => {
+        if (settled) return;
+        settled = true;
+        await usage(env, person).giveBack(person.period);
+      };
+      // A phone that locks or loses signal ends the request, and the code after the model call may never run.
+      request.signal.addEventListener("abort", () => waitUntil(giveBack()));
       try {
         const result = await recognizeWithModel(
           env.OPENROUTER_API_KEY,
@@ -220,10 +228,11 @@ export default {
           "https://romanzdk.github.io/zahraj-mi/",
           env.REASONING_EFFORT,
         );
+        settled = true;
         console.log(JSON.stringify({ who, model: result.model, crops: images.crops.length, cost: result.costUsd, tokens: result.outputTokens, seconds: result.seconds }));
         return json({ ...result, remaining: await remaining(env, person) });
       } catch (err) {
-        await usage(env, person).giveBack(person.period);
+        await giveBack();
         console.log(JSON.stringify({ who, error: String(err) }));
         if (err instanceof BudgetError) return json({ error: "busy" }, 503);
         if (err instanceof NoNotesError) return json({ error: "no_notes" }, 422);
