@@ -292,6 +292,37 @@ test("on a phone with saved songs the photo's read button comes to the screen", 
   await expect(page.locator("#library-list li")).toHaveCount(12);
   await pickPhoto(page);
   await expect(page.locator("#recognize-button")).toBeInViewport({ ratio: 0.95 });
+  await expect(page.locator("#ai-notice")).toBeInViewport({ ratio: 0.95 });
+});
+
+test("on a phone a photo picked with no songs left brings the offer to the screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.addInitScript(() => localStorage.setItem("visitorId", "11111111-2222-4333-8444-555555555555"));
+  await mockWorker(page, free(0));
+  await openCzech(page);
+  await expect(page.locator("#more")).toBeVisible();
+  await pickPhoto(page);
+  await expect(page.locator("#more")).toBeInViewport({ ratio: 0.95 });
+});
+
+test("on a phone a bad invite link says so on the screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await mockWorker(page, fail(401, "invalid_code"));
+  // Switching to Czech scrolls up to the language button, so the link is opened after it.
+  await openCzech(page);
+  await page.goto("./?kod=bad-code-22");
+  await expect(page.locator("#ai-form-error")).toHaveText(/Tenhle kód neplatí/);
+  await expect(page.locator("#ai-form-error")).toBeInViewport({ ratio: 0.95 });
+});
+
+test("signing out of an invite clears its error", async ({ page }) => {
+  await mockWorker(page, { json: { name: "Jana", remaining: 1 } }, [fail(429, "daily_limit")]);
+  await openCzech(page, "./?kod=test-code-123");
+  await pickPhoto(page);
+  await page.locator("#recognize-button").click();
+  await expect(page.locator("#status.error")).toBeVisible();
+  await page.locator("#ai-logout").click();
+  await expect(page.locator("#status")).toBeHidden();
 });
 
 test("a returning visitor with no songs left sees the offer right away", async ({ page }) => {
@@ -442,6 +473,7 @@ test("a bad invite link does not replace the invite that works", async ({ page }
   await expect(page.locator("#ai-remaining")).toContainText("Jana");
   await page.goto("./?kod=bad-code-22");
   await expect(page.locator("#status.error")).toContainText("Tenhle kód neplatí");
+  await expect(page.locator("#status.error")).toBeInViewport({ ratio: 0.95 });
   await expect(page.locator("#ai-remaining")).toContainText("Jana");
   expect(await page.evaluate(() => localStorage.getItem("aiCode"))).toBe("good-code-1");
 });

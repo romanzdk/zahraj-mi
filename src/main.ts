@@ -36,6 +36,7 @@ const els = {
   aiCode: $<HTMLInputElement>("ai-code"),
   aiFormError: $("ai-form-error"),
   aiLogout: $<HTMLButtonElement>("ai-logout"),
+  aiNotice: $("ai-notice"),
   status: $("status"),
   statusText: $("status-text"),
   statusDetails: $<HTMLDetailsElement>("status-details"),
@@ -127,7 +128,8 @@ function showImage(file: Blob, demo = false): void {
   if (demo) return;
   // Saved songs push the photo and its button below the screen; the photo has no height until it loads.
   const show = () => {
-    if (state.image === file) scrollTo(els.recognizeButton, "nearest");
+    // The notice says where the photo goes, so it must be seen together with the button above it.
+    if (state.image === file) scrollTo(els.more.hidden ? els.aiNotice : els.more, "nearest");
   };
   els.previewImg.decode().then(show, show);
 }
@@ -645,6 +647,7 @@ els.aiForm.addEventListener("submit", (e) => {
 });
 els.aiLogout.addEventListener("click", () => {
   useCode(null);
+  if (!state.busy) setStatus(null);
   els.aiInvite.querySelector("summary")?.focus();
   if (state.image || isKnownVisitor()) refreshAccess();
 });
@@ -786,11 +789,13 @@ if (state.code) {
     rejectCode(code);
     if (state.code) {
       setStatus("ai.invalid", {}, true);
+      scrollTo(els.status, "center");
       refreshAccess();
       return;
     }
     els.aiInvite.open = true;
     setFormError("ai.invalid");
+    scrollTo(els.aiFormError, "center");
   });
 } else if (isKnownVisitor()) {
   refreshAccess();
