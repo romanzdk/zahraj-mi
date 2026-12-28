@@ -1,3 +1,5 @@
+import { setupPwa } from "./pwa";
+import { folkSongs } from "./folk-songs";
 import "./style.css";
 import { setupSongTools } from "./song-tools";
 import { decodeShare } from "./share";
@@ -120,6 +122,7 @@ function setBusy(busy: boolean): void {
   $("edit-toggle").inert = busy;
   $("editor").inert = busy;
   els.library.inert = busy;
+  $("folk-songs").inert = busy;
   els.aiBox.inert = busy;
   renderStatus();
 }
@@ -746,6 +749,23 @@ els.xmlInput.addEventListener("change", () => {
   if (file) void openMusicXml(file);
 });
 
+for (const song of folkSongs) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.dataset.song = song.id;
+  const meter = document.createElement("small");
+  meter.textContent = song.meter;
+  button.append(song.title, meter);
+  button.onclick = () => {
+    resetInput();
+    openMelody(song.xml);
+    songTools.restore(song);
+    scrollTo(els.playerCard);
+    void drawScore(song.xml).catch(err => setStatus("status.notDrawn", {}, true, String(err)));
+  };
+  $("folk-songs").append(button);
+}
+
 els.demoButton.addEventListener("click", async () => {
   const base = `${import.meta.env.BASE_URL}demo/oda-na-radost`;
   const [img, xml] = await Promise.all([fetch(`${base}.png`).then((r) => r.blob()), fetch(`${base}.musicxml`).then((r) => r.text())]);
@@ -915,6 +935,7 @@ $("silent-hint").hidden = !isIos;
 $("library-ios").hidden = !isIos;
 
 applyTranslations();
+setupPwa();
 renderLanguage(getLang());
 const linkCode = codeFromUrl();
 // Saved at once: the address no longer has it, and the server may be down or init.js may reload the page.

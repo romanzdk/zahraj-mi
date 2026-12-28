@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { defineConfig, type Plugin } from "vitest/config";
 import { buildCsp } from "./src/csp";
 
@@ -21,8 +24,29 @@ function cspPlugin(): Plugin {
   };
 }
 
+function offlinePlugin(): Plugin {
+  return {
+    name: "zahraj-mi-offline",
+    apply: "build",
+    writeBundle({ dir }, bundle) {
+      if (!dir) throw new Error("Missing build directory");
+      const files = [
+        ...Object.keys(bundle),
+        "init.js", "favicon.svg", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "manifest.webmanifest",
+        ...readdirSync(join(dir, "demo")).map(file => "demo/" + file),
+        ...readdirSync(join(dir, "samples/piano")).filter(file => file.endsWith(".mp3")).map(file => "samples/piano/" + file),
+      ].sort();
+      const worker = readFileSync("scripts/sw.js", "utf8");
+      const hash = createHash("sha256").update(worker);
+      for (const file of files) hash.update(file).update(readFileSync(join(dir, file)));
+      const config = `const CACHE = "${hash.digest("hex")}", FILES = ${JSON.stringify(files)};`;
+      writeFileSync(join(dir, "sw.js"), config + "\n" + worker);
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [cspPlugin()],
+  plugins: [cspPlugin(), offlinePlugin()],
   base: process.env.BASE_PATH ?? "/",
   define: { __APP_VERSION__: JSON.stringify(process.env.GITHUB_SHA?.slice(0, 7) ?? "dev") },
   build: { target: "es2022", chunkSizeWarningLimit: 4000 },

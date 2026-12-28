@@ -43,7 +43,11 @@ export function commonChords(key: string) {
   return pattern.map(symbol => transposeChord(symbol, root(key)));
 }
 
-export function suggestChords(m: Pick<Melody, "notes" | "measureCount">, key = detectKey(m.notes)) {
+export function melodyKey(m: Pick<Melody, "notes" | "majorFifths">) {
+  return m.majorFifths === undefined ? detectKey(m.notes) : roots[pc(7 * m.majorFifths)];
+}
+
+export function suggestChords(m: Pick<Melody, "notes" | "measureCount" | "majorFifths">, key = melodyKey(m)) {
   const candidates = commonChords(key).map(symbol => ({ symbol, tones: chordMidiNotes(symbol, 0).map(pc) }));
   const bars = Array.from({ length: m.measureCount }, () => [] as MelodyNote[]);
   for (const n of m.notes) bars[n.measure].push(n);
