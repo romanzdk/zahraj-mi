@@ -5,7 +5,7 @@
   "description": "Snap a photo of sheet music, hear the melody and sing along. An AI model reads the notes.",
   "license": "AGPL-3.0-only",
   "type": "module",
-  "homepage": "https://romanzdk.github.io/zahraj-mi/",
+  "homepage": "https://zahrajnoty.cz/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/romanzdk/zahraj-mi.git"

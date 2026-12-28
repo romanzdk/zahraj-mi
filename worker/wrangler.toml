@@ -5,11 +5,11 @@ compatibility_date = "2026-11-01"
 compatibility_flags = ["enable_request_signal"]
 
 [vars]
-ALLOWED_ORIGINS = "https://romanzdk.github.io,http://localhost:5173,http://localhost:4173"
+ALLOWED_ORIGINS = "https://zahrajnoty.cz,https://romanzdk.github.io,http://localhost:5173,http://localhost:4173"
 MODEL = "openai/gpt-6.2-sol"
 REASONING_EFFORT = "low"
 # Public key of the Turnstile widget; its secret is TURNSTILE_SECRET_KEY below.
-TURNSTILE_SITE_KEY = ""
+TURNSTILE_SITE_KEY = "0x4AAAAAAHGe2QbijnMdWKBA"
 # Songs per browser without an invite, ever.
 FREE_LIMIT = "3"
 # Readings per day: per invite code, per IP address (a school shares one), and by everybody together.

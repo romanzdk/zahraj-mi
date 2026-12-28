@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  BASE_PATH: /zahraj-mi/
+  BASE_PATH: /
 
 jobs:
   test:

@@ -6,7 +6,7 @@ An AI model reads the notes, your browser does the rest. Three songs are free, n
 [![CI](https://github.com/romanzdk/zahraj-mi/actions/workflows/ci.yml/badge.svg)](https://github.com/romanzdk/zahraj-mi/actions/workflows/ci.yml)
 [![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 
-👉 **Try it: [romanzdk.github.io/zahraj-mi](https://romanzdk.github.io/zahraj-mi/)**
+👉 **Try it: [zahrajnoty.cz](https://zahrajnoty.cz/)**
 
 > 🇨🇿 *Zahraj mi* je česky „zahraj mi“. Vyfoť noty ze zpěvníku, aplikace je přečte a zahraje melodii, do které můžeš zpívat.
 > Můžeš zpomalit tempo, posunout tóninu podle svého hlasu, nechat si dát první tón nebo opakovat jen pár taktů. Přečtené písně si prohlížeč pamatuje i s nastavením, takže je příště pustíš bez focení.
@@ -22,7 +22,7 @@ An AI model reads the notes, your browser does the rest. Three songs are free, n
 - 👀 **See what was read.** The recognized score is shown with a cursor that follows the music, so mistakes are easy to spot.
 - 🗂️ **Your songs, remembered.** Every recognized song is saved in your browser with its tempo, key and other settings. Open it again from *My songs* without taking a new photo. Songs stay on this device only; clearing the site data removes them, and Safari on iPhone may clear them after a week without a visit unless the page is added to the Home Screen.
 - 💾 **Take it with you.** Download the melody as MIDI (in your chosen key and tempo) or the score as MusicXML.
-- 🔒 **Careful with your data.** The photo goes to the AI model only after you click, and the server never stores it; your browser keeps a small thumbnail with the saved song ([privacy](https://romanzdk.github.io/zahraj-mi/privacy.html)). No account. Visits, successful readings, playbacks and clicks on "I want more" are counted with [GoatCounter](https://www.goatcounter.com/), without cookies.
+- 🔒 **Careful with your data.** The photo goes to the AI model only after you click, and the server never stores it; your browser keeps a small thumbnail with the saved song ([privacy](https://zahrajnoty.cz/privacy.html)). No account. Visits, successful readings, playbacks and clicks on "I want more" are counted with [GoatCounter](https://www.goatcounter.com/), without cookies.
 - 🌍 Czech and English interface, light and dark mode, works on phones.
 
 ## How it works

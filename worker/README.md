@@ -72,7 +72,7 @@ npm run invite -- "Jana Nováková"
 ```
 
 It prints the `wrangler kv key put` command that stores the code, the link to send
-(`https://romanzdk.github.io/zahraj-mi/?kod=…`, the app stores the code and removes it from the address bar)
+(`https://zahrajnoty.cz/?kod=…`, the app stores the code and removes it from the address bar)
 and the command that revokes it.
 
 ## Results

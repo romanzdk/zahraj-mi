@@ -9,5 +9,5 @@ if (!name) {
 }
 const code = randomBytes(9).toString("base64url");
 console.log(`Store it:   npx wrangler kv key put --binding KV --remote "code:${code}" ${JSON.stringify(name)}`);
-console.log(`Send this:  https://romanzdk.github.io/zahraj-mi/?kod=${code}`);
+console.log(`Send this:  https://zahrajnoty.cz/?kod=${code}`);
 console.log(`Revoke:     npx wrangler kv key delete --binding KV --remote "code:${code}"`);

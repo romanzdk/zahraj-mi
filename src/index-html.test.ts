@@ -5,7 +5,7 @@ import { SAMPLES } from "./player";
 import { buildCsp } from "./csp";
 import { setLang, t, type Key } from "./i18n";
 
-const SITE = "https://romanzdk.github.io/zahraj-mi/";
+const SITE = "https://zahrajnoty.cz/";
 const doc = new DOMParser().parseFromString(readFileSync("index.html", "utf8"), "text/html");
 const meta = (key: string) =>
   doc.querySelector(`meta[property="${key}"], meta[name="${key}"]`)?.getAttribute("content");

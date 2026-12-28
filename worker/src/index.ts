@@ -246,7 +246,7 @@ export default {
           env.MODEL,
           images.image,
           images.crops,
-          "https://romanzdk.github.io/zahraj-mi/",
+          "https://zahrajnoty.cz/",
           env.REASONING_EFFORT,
           (s) => (spent = s),
           PROVIDERS,
