@@ -3,10 +3,10 @@ import { folkSongs } from "./folk-songs";
 import "./style.css";
 import { setupSongTools } from "./song-tools";
 import { decodeShare } from "./share";
-import { unzipSync, strFromU8 } from "fflate";
+import { MusicFileLimit, readMusicXmlFile } from "./music-file";
 import { countEvent } from "./analytics";
 import { setupEditor } from "./editor-view";
-import { maxPages, PageLimit, pdfPages } from "./pdf";
+import { maxPages, PageLimit, PdfSizeLimit, pdfPages } from "./pdf";
 import { AiError, mergeAiMelodies, aiMelodyToMusicXml, type AiMelody, checkAccess, codeFromUrl, isKnownVisitor, newCode, recognizeWithAi, storeCode, storeNewCode, storedCode, type AiAccess } from "./ai";
 import { applyTranslations, getLang, setLang, t, type Key, type Lang } from "./i18n";
 import { melodyRange, midiToName, parseMusicXml, type Melody } from "./melody";
@@ -158,16 +158,29 @@ async function choosePages(files: File[]) {
     setStatus("pages.limit", { n: maxPages }, true);
     return;
   }
-  if (!isPdf(files[0])) {
-    showPages(files);
-    return;
-  }
+  const pdf = isPdf(files[0]);
   setBusy(true);
   setStatus("pages.prepare");
   try {
-    showPages(await pdfPages(files[0]));
+    if (pdf) {
+      showPages(await pdfPages(files[0]));
+    } else {
+      for (const file of files) {
+        const image = new Image();
+        image.src = URL.createObjectURL(file);
+        try {
+          await image.decode();
+          if (!image.naturalWidth || !image.naturalHeight) throw new Error("Empty image");
+        } finally {
+          URL.revokeObjectURL(image.src);
+        }
+      }
+      showPages(files);
+    }
   } catch (error) {
-    setStatus(error instanceof PageLimit ? "pages.limit" : "pages.bad", { n: maxPages }, true, String(error));
+    const key = error instanceof PageLimit ? "pages.limit" : error instanceof PdfSizeLimit ? "pages.size"
+      : pdf ? "pages.bad" : "ai.badImage";
+    setStatus(key, { n: maxPages }, true, String(error));
   } finally {
     setBusy(false);
   }
@@ -509,20 +522,6 @@ function download(data: BlobPart, type: string, ext: string, title = state.melod
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-async function readMusicXmlFile(file: File): Promise<string> {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const isZip = bytes[0] === 0x50 && bytes[1] === 0x4b;
-  if (!isZip) return new TextDecoder().decode(bytes);
-  const files = unzipSync(bytes);
-  const container = files["META-INF/container.xml"];
-  const rootPath = container ? /full-path="([^"]+)"/.exec(strFromU8(container))?.[1] : undefined;
-  const entry =
-    (rootPath && files[rootPath]) ||
-    Object.entries(files).find(([name]) => !name.startsWith("META-INF/") && /\.(xml|musicxml)$/i.test(name))?.[1];
-  if (!entry) throw new Error("MXL");
-  return strFromU8(entry);
-}
-
 function fillVoiceOptions(): void {
   const current = els.voice.value;
   els.voice.innerHTML = "";
@@ -687,7 +686,7 @@ async function openSong(song: Song): Promise<void> {
     await drawn;
     scrollTo(els.playerCard);
   } catch (err) {
-    setStatus("status.badFile", { msg: err instanceof Error ? err.message : String(err) }, true);
+    setStatus("status.badFile", {}, true, String(err));
     return;
   }
 
@@ -739,7 +738,7 @@ async function openMusicXml(file: File): Promise<void> {
     await drawn;
     scrollTo(els.playerCard);
   } catch (err) {
-    setStatus("status.badFile", { msg: err instanceof Error ? err.message : String(err) }, true);
+    setStatus(err instanceof MusicFileLimit ? "status.fileLimit" : "status.badFile", {}, true, String(err));
   }
 }
 
@@ -748,6 +747,11 @@ els.xmlInput.addEventListener("change", () => {
   els.xmlInput.value = "";
   if (file) void openMusicXml(file);
 });
+
+function focusPlayer(): void {
+  scrollTo(els.playerCard);
+  els.playButton.focus({ preventScroll: true });
+}
 
 for (const song of folkSongs) {
   const button = document.createElement("button");
@@ -760,7 +764,7 @@ for (const song of folkSongs) {
     resetInput();
     openMelody(song.xml);
     songTools.restore(song);
-    scrollTo(els.playerCard);
+    focusPlayer();
     void drawScore(song.xml).catch(err => setStatus("status.notDrawn", {}, true, String(err)));
   };
   $("folk-songs").append(button);
@@ -768,10 +772,18 @@ for (const song of folkSongs) {
 
 els.demoButton.addEventListener("click", async () => {
   const base = `${import.meta.env.BASE_URL}demo/oda-na-radost`;
-  const [img, xml] = await Promise.all([fetch(`${base}.png`).then((r) => r.blob()), fetch(`${base}.musicxml`).then((r) => r.text())]);
-  showPages([img], true);
-  await loadMusicXml(xml, true);
-  scrollTo(els.playerCard);
+  setBusy(true);
+  try {
+    const [image, score] = await Promise.all([fetch(`${base}.png`), fetch(`${base}.musicxml`)]);
+    if (!image.ok || !score.ok) throw new Error(`Demo: ${image.status}, ${score.status}`);
+    showPages([await image.blob()], true);
+    await loadMusicXml(await score.text(), true);
+    focusPlayer();
+  } catch (error) {
+    setStatus("status.demoError", {}, true, String(error));
+  } finally {
+    setBusy(false);
+  }
 });
 
 els.recognizeButton.addEventListener("click", () => void readNotes());

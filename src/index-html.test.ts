@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { SAMPLES } from "./player";
 import { buildCsp } from "./csp";
-import { setLang, t, type Key } from "./i18n";
+import { applyTranslations, setLang, t, type Key } from "./i18n";
 
 const SITE = "https://zahrajnoty.cz/";
 const doc = new DOMParser().parseFromString(readFileSync("index.html", "utf8"), "text/html");
@@ -11,6 +11,14 @@ const meta = (key: string) =>
   doc.querySelector(`meta[property="${key}"], meta[name="${key}"]`)?.getAttribute("content");
 
 describe("index.html", () => {
+  it("renders the Czech hero and accessible labels in the build document", () => {
+    const built = doc.cloneNode(true) as Document;
+    applyTranslations(built, "cs");
+    expect(built.querySelector("#hero-title")?.textContent).toBe("Vyfoť noty, pusť si melodii a zpívej.");
+    expect(built.querySelector(".hero-lead")?.textContent).toContain("Nevíš, jak zní píseň ze zpěvníku?");
+    for (const el of built.querySelectorAll("[data-i18n-label]")) expect(el.getAttribute("aria-label")).toBeTruthy();
+  });
+
   it("loads GoatCounter pinned by its hash, which only works in CORS mode", () => {
     const gc = doc.querySelector("script[data-goatcounter]");
     expect(gc?.getAttribute("data-goatcounter")).toBe("https://zahrajmi.goatcounter.com/count");

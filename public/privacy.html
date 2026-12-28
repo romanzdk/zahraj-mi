@@ -9,6 +9,9 @@
     />
     <title>Ochrana údajů – Zahraj mi</title>
     <meta name="description" content="Jaké údaje Zahraj mi zpracovává: návštěvnost (GoatCounter), čtení not pomocí AI, nastavení v prohlížeči." />
+    <meta property="og:title" content="Ochrana osobních údajů – Zahraj mi" />
+    <meta property="og:description" content="Jak Zahraj mi zpracovává fotky not, PDF a údaje o návštěvnosti a co ukládá v prohlížeči." />
+    <meta property="og:url" content="https://zahrajnoty.cz/privacy.html" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
     <link rel="canonical" href="https://zahrajnoty.cz/privacy.html" />
@@ -50,8 +53,8 @@
         padding: 8px 24px 24px;
         margin-top: 24px;
       }
-      h1 { font-size: 1.6rem; line-height: 1.25; }
-      h2 { font-size: 1.15rem; margin-top: 1.6em; }
+      h1, #en > h2 { font-size: 1.6rem; line-height: 1.25; }
+      h2, h3 { font-size: 1.15rem; margin-top: 1.6em; }
       a { color: var(--accent); }
       .muted { color: var(--muted); }
       nav { display: flex; flex-wrap: wrap; gap: 8px 20px; }
@@ -87,6 +90,7 @@
         <p>Účel: vědět, kolik lidí aplikaci používá a jestli jim čtení a přehrávání funguje. Právní základ: oprávněný zájem (čl. 6 odst. 1 písm. f GDPR).</p>
 
         <h2>Čtení not pomocí AI</h2>
+        <p>Stránky PDF aplikace převede na obrázky přímo v prohlížeči. Ke čtení odešle jednotlivé obrázky. Každá úspěšně přečtená strana se počítá jako jedno čtení, i když jde o jednu píseň.</p>
         <p>
           Noty z fotky čte umělá inteligence. Když klikneš na „Přečíst noty“, pošle aplikace obrázek (a jeho zvětšené výřezy) takto:
         </p>
@@ -121,7 +125,11 @@
         </p>
         <p>Účel: dodržet limity a zabránit zneužití. Právní základ: oprávněný zájem (čl. 6 odst. 1 písm. f GDPR).</p>
 
+        <h2>Sdílení písní</h2>
+        <p>Při sdílení odkazem nebo QR kódem se píseň uloží přímo do části adresy za znakem <code>#</code> (<code>#s=…</code>). Na náš server se při sdílení nenahrává. Každý, kdo získá odkaz nebo QR kód, může obsah písně otevřít.</p>
+
         <h2>Co zůstává ve tvém prohlížeči</h2>
+        <p>Pro přehrávání offline si aplikace v mezipaměti prohlížeče ukládá své soubory a zvukové ukázky nástrojů.</p>
         <p>
           Do úložiště prohlížeče (localStorage) aplikace ukládá jazyk, barevný motiv, uložené písně s malým náhledem fotky, náhodné číslo
           pro počítání písniček, kód pozvánky a to, že jsi klikl(a) na „Chci další“. Na server aplikace jde jen náhodné číslo
@@ -144,16 +152,16 @@
       </article>
 
       <article id="en" lang="en">
-        <h1>Privacy</h1>
+        <h2>Privacy</h2>
         <p class="muted">Effective 28 December 2026.</p>
 
-        <h2>Who runs the app</h2>
+        <h3>Who runs the app</h3>
         <p>
           Controller: <strong>Roman Žydyk</strong>, a private person who runs the app.
           Contact: <a href="https://romanzdk.com">romanzdk.com</a>.
         </p>
 
-        <h2>Visit counting (GoatCounter)</h2>
+        <h3>Visit counting (GoatCounter)</h3>
         <p>
           Visits are counted by <a href="https://www.goatcounter.com/help/privacy">GoatCounter</a> (run by Martin Tournoij, Ireland;
           servers in Germany and Finland). It does not store IP addresses or anything on your device (no cookies). It keeps your IP
@@ -163,7 +171,8 @@
         </p>
         <p>Purpose: knowing how many people use the app and whether reading and playback work for them. Legal basis: legitimate interest (GDPR Art. 6(1)(f)).</p>
 
-        <h2>Reading notes with AI</h2>
+        <h3>Reading notes with AI</h3>
+        <p>The app converts PDF pages to images in your browser before sending the individual images to AI. Each successfully read page counts as one reading, even if several pages belong to one song.</p>
         <p>An AI model reads the notes from your photo. When you click “Read the notes”, the app sends the image (and enlarged strips of it):</p>
         <ol>
           <li>to <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a> (Cloudflare, Inc., USA), where a small program of the app runs,</li>
@@ -182,7 +191,7 @@
           decision or standard contractual clauses) as described in their policies.
         </p>
 
-        <h2>Three free songs and abuse protection</h2>
+        <h3>Three free songs and abuse protection</h3>
         <p>Every reading costs money, so the app's server at Cloudflare counts:</p>
         <ul>
           <li><strong>songs per browser</strong>: at the first reading the app creates a random number in your browser and the server remembers how many songs were read with it. Deleted 365 days after the last reading.</li>
@@ -196,7 +205,11 @@
         </p>
         <p>Purpose: keeping the limits and preventing abuse. Legal basis: legitimate interest (GDPR Art. 6(1)(f)).</p>
 
-        <h2>What stays in your browser</h2>
+        <h3>Sharing songs</h3>
+        <p>Sharing a link or QR code encodes the song directly in the URL fragment (<code>#s=…</code>). Sharing does not upload the song to our server. Anyone with the link or QR code can open the song and see its contents.</p>
+
+        <h3>What stays in your browser</h3>
+        <p>For offline playback, the app stores its files and instrument samples in your browser’s cache.</p>
         <p>
           The app keeps your language, colour theme, saved songs with a small thumbnail of the photo, the random number for counting songs, the
           invite code and whether you clicked “I want more” in browser storage (localStorage). Only the random number or the
@@ -205,13 +218,13 @@
           storage, otherwise I cannot find them).
         </p>
 
-        <h2>Hosting</h2>
+        <h3>Hosting</h3>
         <p>
           The page is served by <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub Pages</a>
           (GitHub, Inc., USA), which sees your IP address like any web server.
         </p>
 
-        <h2>Your rights</h2>
+        <h3>Your rights</h3>
         <p>
           You can ask for access, correction, deletion, restriction, portability, or object to processing. Write via
           <a href="https://romanzdk.com">romanzdk.com</a>. You can complain to the Czech data protection authority,

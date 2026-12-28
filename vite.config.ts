@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { defineConfig, type Plugin } from "vitest/config";
+import { JSDOM } from "jsdom";
+import { applyTranslations } from "./src/i18n";
 import { buildCsp } from "./src/csp";
 
 const CSP_META_RE = /<meta\s+http-equiv="Content-Security-Policy"\s+content="[^"]*"\s*\/>/;
@@ -19,7 +21,10 @@ function cspPlugin(): Plugin {
         return html.replace(CSP_META_RE, "");
       }
       const csp = buildCsp(process.env.VITE_AI_API_URL);
-      return html.replace(CSP_META_RE, `<meta http-equiv="Content-Security-Policy" content="${csp}" />`);
+      const dom = new JSDOM(html);
+      dom.window.document.querySelector('meta[http-equiv="Content-Security-Policy"]')!.setAttribute("content", csp);
+      applyTranslations(dom.window.document, "cs");
+      return dom.serialize();
     },
   };
 }
@@ -36,10 +41,12 @@ function offlinePlugin(): Plugin {
         ...readdirSync(join(dir, "demo")).map(file => "demo/" + file),
         ...readdirSync(join(dir, "samples/piano")).filter(file => file.endsWith(".mp3")).map(file => "samples/piano/" + file),
       ].sort();
+      const samples = readdirSync(join(dir, "samples"), { encoding: "utf8", recursive: true })
+        .filter(file => file.endsWith(".mp3")).map(file => "samples/" + file.replaceAll("\\", "/")).sort();
       const worker = readFileSync("scripts/sw.js", "utf8");
-      const hash = createHash("sha256").update(worker);
+      const hash = createHash("sha256").update(worker).update(JSON.stringify(samples));
       for (const file of files) hash.update(file).update(readFileSync(join(dir, file)));
-      const config = `const CACHE = "${hash.digest("hex")}", FILES = ${JSON.stringify(files)};`;
+      const config = `const CACHE = "${hash.digest("hex")}", FILES = ${JSON.stringify(files)}, SAMPLES = ${JSON.stringify(samples)};`;
       writeFileSync(join(dir, "sw.js"), config + "\n" + worker);
     },
   };

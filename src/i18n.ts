@@ -69,7 +69,10 @@ const cs = {
   "status.copied": "Zkopírováno",
   "status.done": "Hotovo. Zkontroluj noty, AI se může splést.",
   "status.noNotes": "V obrázku jsem nenašel žádné noty. Zkus ostřejší fotku nebo jen jednu píseň. Žádnou písničku ti to neubralo.",
-  "status.badFile": "Soubor se nepodařilo načíst: {msg}",
+  "status.badFile": "Soubor se nepodařilo načíst. Vyber platný MusicXML nebo MXL s notami.",
+  "status.fileLimit": "MusicXML může mít nejvýš 5 MB. MXL může mít 2 MB, po rozbalení 5 MB a nejvýš 50 položek.",
+  "pages.size": "PDF je příliš velké. Vyber soubor do 20 MB.",
+  "status.demoError": "Ukázku se nepodařilo načíst. Zkus to znovu.",
   "status.notSaved": "Píseň se nepodařilo uložit v prohlížeči (paměť je plná nebo ukládání blokované). Hrát ji můžeš dál. Pokud máš uložených hodně písní, pár starších smaž.",
   "status.savedSettings": "Tuhle píseň už máš uloženou, načetl jsem tvoje nastavení.",
   "library.title": "Moje písně",
@@ -134,7 +137,7 @@ const cs = {
   "download.musicxml": "Stáhnout MusicXML",
   "footer.privacy": "Fotku not čte AI na serveru, písně zůstávají jen ve tvém prohlížeči. Návštěvnost počítá GoatCounter, bez cookies.",
   "hero.pill.ai": "Noty čte AI",
-  "ai.notice": "Po kliknutí se obrázky jednotlivých stran pošlou přes Cloudflare a OpenRouter modelu od OpenAI, může to být i mimo EU. Foť jen noty. Každé povedené čtení ubere jednu písničku, i když fotíš stejnou znovu.",
+  "ai.notice": "Po kliknutí se obrázky jednotlivých stran pošlou přes Cloudflare a OpenRouter modelu od OpenAI, může to být i mimo EU. Foť jen noty. Každé povedené čtení ubere jednu písničku, i když fotíš stejnou znovu. U vícestránkové písně nebo PDF se každá strana počítá zvlášť.",
   "ai.remainingFree": "Zdarma ti zbývá {n} z 3 písniček.",
   "ai.remainingInvite": "Pozvánka: {name}, dnes zbývá {n}.",
   "ai.dailyLimit": "Dnešní limit pozvánky je vyčerpaný. Zkus to zítra.",
@@ -240,7 +243,10 @@ const en: Record<keyof typeof cs, string> = {
   "status.copied": "Copied",
   "status.done": "Done. Check the notes, AI can make mistakes.",
   "status.noNotes": "No notes found in the image. Try a sharper photo or just one song. This did not use up any of your songs.",
-  "status.badFile": "Could not open the file: {msg}",
+  "status.badFile": "Could not open the file. Choose a valid MusicXML or MXL score with notes.",
+  "status.fileLimit": "MusicXML is limited to 5 MB. MXL allows 2 MB compressed, 5 MB extracted and up to 50 entries.",
+  "pages.size": "This PDF is too large. Choose a file up to 20 MB.",
+  "status.demoError": "Could not load the example. Please try again.",
   "status.notSaved": "The song could not be saved in this browser (storage is full or blocked). You can still play it. If you have saved many songs, delete a few older ones.",
   "status.savedSettings": "You already saved this song, so your saved settings are back.",
   "library.title": "My songs",
@@ -305,7 +311,7 @@ const en: Record<keyof typeof cs, string> = {
   "download.musicxml": "Download MusicXML",
   "footer.privacy": "The photo is read by AI on a server; your songs stay in your browser only. Visits are counted by GoatCounter, without cookies.",
   "hero.pill.ai": "Notes read by AI",
-  "ai.notice": "After you click, images of the pages are sent via Cloudflare and OpenRouter to an OpenAI model, possibly outside the EU. Photograph only the notes. Every successful reading uses up one song, also when you photograph the same one again.",
+  "ai.notice": "After you click, images of the pages are sent via Cloudflare and OpenRouter to an OpenAI model, possibly outside the EU. Photograph only the notes. Every successful reading uses up one song, also when you photograph the same one again. Each page of a multi-page song or PDF counts separately.",
   "ai.remainingFree": "Free songs left: {n} of 3.",
   "ai.remainingInvite": "Invite: {name}, {n} left today.",
   "ai.dailyLimit": "Today's limit of this invite is used up. Try again tomorrow.",
@@ -347,6 +353,7 @@ export type Key = keyof typeof cs;
 const dictionaries: Record<Lang, Record<Key, string>> = { cs, en };
 
 function initialLang(): Lang {
+  if (typeof window === "undefined") return "cs";
   try {
     const saved = localStorage.getItem("lang");
     if (saved === "cs" || saved === "en") return saved;
@@ -376,13 +383,14 @@ export function t(key: Key, vars: Record<string, string | number> = {}): string 
   return dictionaries[lang][key].replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ""));
 }
 
-export function applyTranslations(root: ParentNode = document): void {
-  document.documentElement.lang = lang;
+export function applyTranslations(root: Document = document, language: Lang = lang): void {
+  root.documentElement.lang = language;
+  const messages = dictionaries[language];
   root.querySelectorAll<HTMLElement>("[data-i18n]").forEach((el) => {
-    el.textContent = t(el.dataset.i18n as Key);
+    el.textContent = messages[el.dataset.i18n as Key];
   });
   root.querySelectorAll<HTMLElement>("[data-i18n-label]").forEach((el) => {
-    const text = t(el.dataset.i18nLabel as Key);
+    const text = messages[el.dataset.i18nLabel as Key];
     el.setAttribute("aria-label", text);
     if (el.tagName === "BUTTON") el.title = text;
   });
