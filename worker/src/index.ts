@@ -27,6 +27,8 @@ const MAX_TOTAL_CHARS = 24 * 1024 * 1024;
 const MAX_BODY_BYTES = MAX_TOTAL_CHARS + 64 * 1024;
 /** As many as the page sends (see src/crops.ts). */
 const MAX_CROPS = 6;
+/** public/privacy.html names these two; a model from elsewhere needs a change in both places. */
+const PROVIDERS = ["openai", "azure"];
 const DATA_URL = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 
 /** The page and its enlarged parts, or null when the request is not usable. */
@@ -47,7 +49,7 @@ export function corsHeaders(origin: string | null, allowed: string): Record<stri
   return {
     "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Visitor",
+    "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Visitor, X-Turnstile",
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",
   };
@@ -163,12 +165,12 @@ async function takeAll(env: Env, counters: Counter[]): Promise<Counter | null> {
   return null;
 }
 
-async function isHuman(env: Env, token: unknown, ip: string | null): Promise<boolean> {
+async function isHuman(env: Env, token: string | null, ip: string | null): Promise<boolean> {
   if (!env.TURNSTILE_SECRET_KEY) {
     console.log(JSON.stringify({ turnstile: "TURNSTILE_SECRET_KEY is not set" }));
     return false;
   }
-  if (typeof token !== "string" || !token) return false;
+  if (!token) return false;
   try {
     const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
       method: "POST",
@@ -209,15 +211,14 @@ export default {
     if (request.method === "POST" && path === "/api/recognize") {
       if (!person) return json({ error: "bad_visitor" }, 400);
       if ((await remaining(env, person)) <= 0) return json({ error: person.error }, person.status);
-      // Checked before the body is read, because a huge one could use up the memory shared with other readings.
+      // The size and the robot check come before the body, because big ones could use up the memory shared with other readings.
       const size = Number(request.headers.get("Content-Length"));
       if (!(size > 0 && size <= MAX_BODY_BYTES)) return json({ error: "bad_image" }, 413);
-      const body = (await request.json().catch(() => null)) as { turnstile?: unknown } | null;
-      const images = readImages(body);
-      if (!images) return json({ error: "bad_image" }, 400);
-      if (!code && !(await isHuman(env, body?.turnstile, request.headers.get("CF-Connecting-IP")))) {
+      if (!code && !(await isHuman(env, request.headers.get("X-Turnstile"), request.headers.get("CF-Connecting-IP")))) {
         return json({ error: "robot_check" }, 403);
       }
+      const images = readImages(await request.json().catch(() => null));
+      if (!images) return json({ error: "bad_image" }, 400);
       const full = await takeAll(env, [person, ...(code ? [] : [await ipCounter(env, request)]), ...totalCounters(env)]);
       if (full) {
         console.log(JSON.stringify({ limit: full.name.startsWith("all:") ? full.name : full.error }));
@@ -248,6 +249,7 @@ export default {
           "https://romanzdk.github.io/zahraj-mi/",
           env.REASONING_EFFORT,
           (s) => (spent = s),
+          PROVIDERS,
         );
         settled = true;
         log({});

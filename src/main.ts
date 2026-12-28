@@ -1,7 +1,7 @@
 import "./style.css";
 import { unzipSync, strFromU8 } from "fflate";
 import { countEvent } from "./analytics";
-import { AiError, checkAccess, codeFromUrl, isKnownVisitor, recognizeWithAi, storeCode, storedCode, type AiAccess } from "./ai";
+import { AiError, checkAccess, codeFromUrl, isKnownVisitor, newCode, recognizeWithAi, storeCode, storeNewCode, storedCode, type AiAccess } from "./ai";
 import { applyTranslations, getLang, setLang, t, type Key, type Lang } from "./i18n";
 import { melodyRange, midiToName, parseMusicXml, type Melody } from "./melody";
 import { melodyToMidi } from "./midi";
@@ -124,6 +124,18 @@ function showImage(file: Blob, demo = false): void {
   els.dropzone.hidden = true;
   setStatus(null);
   renderAi();
+  if (demo) return;
+  // Saved songs push the photo and its button below the screen; the photo has no height until it loads.
+  const show = () => {
+    if (state.image === file) scrollTo(els.recognizeButton, "nearest");
+  };
+  els.previewImg.decode().then(show, show);
+}
+
+/** A photo to read. The count is asked again at zero: a lost reading may have been given back since. */
+function takePhoto(file: Blob): void {
+  showImage(file);
+  if (!state.access || state.access.remaining === 0) refreshAccess();
 }
 
 function resetInput(): void {
@@ -163,7 +175,10 @@ function renderAi(): void {
 async function loadAccess(): Promise<AiAccess> {
   const code = state.code;
   const access = await checkAccess(code);
-  if (state.code === code) state.access = access;
+  if (state.code === code) {
+    state.access = access;
+    if (code) storeCode(code);
+  }
   renderAi();
   return access;
 }
@@ -180,13 +195,26 @@ function useCode(code: string | null, access: AiAccess | null = null): void {
   renderAi();
 }
 
+/** The server does not know the code in use: back to the one that worked before an invite link, if any. */
+function rejectCode(): void {
+  const before = storedCode();
+  useCode(before === state.code ? null : before);
+}
+
+function setFormError(key: Key | null): void {
+  els.aiFormError.textContent = key ? t(key) : "";
+  // Translated again when the language changes.
+  if (key) els.aiFormError.dataset.i18n = key;
+  else delete els.aiFormError.dataset.i18n;
+}
+
 async function activateAi(code: string): Promise<void> {
-  els.aiFormError.textContent = "";
+  setFormError(null);
   try {
     useCode(code, await checkAccess(code));
     els.aiRemaining.focus();
   } catch (err) {
-    els.aiFormError.textContent = t(err instanceof AiError && err.code === "invalid_code" ? "ai.invalid" : "ai.offline");
+    setFormError(err instanceof AiError && err.code === "invalid_code" ? "ai.invalid" : "ai.offline");
   }
 }
 
@@ -230,7 +258,8 @@ async function readNotes(): Promise<void> {
     state.image = null;
     done = true;
     await scoreView.show(musicXml).catch((err: unknown) => {
-      setStatus("status.notDrawn", {}, true, `${String(err)}\n${diagnostics()}`);
+      // When saving failed too, that message matters more.
+      if (state.songId) setStatus("status.notDrawn", {}, true, `${String(err)}\n${diagnostics()}`);
       console.error(err);
     });
     setBusy(false);
@@ -244,16 +273,17 @@ async function readNotes(): Promise<void> {
       const details = `${String(err)}\n${diagnostics()}`;
       setStatus(AI_ERRORS[reason] ?? "ai.error", {}, true, details);
       console.error(err);
-      if (reason === "invalid_code") useCode(null);
-      refreshAccess();
+      if (reason === "invalid_code") rejectCode();
+      // After a lost connection the server may not have given the song back yet.
+      if (reason !== "offline") refreshAccess();
     }
   }
   renderAi();
   // Above the player, so that the songs left (or the offer) and the player are both on the screen.
   const target = els.more.hidden ? (done ? els.aiRemaining : els.status) : els.more;
   scrollTo(target, done ? "start" : "nearest");
-  // The button that had the focus is gone.
-  if (els.recognizeButton.hidden) target.focus({ preventScroll: true });
+  // The button lost the focus while it was disabled, and may be gone now.
+  (els.recognizeButton.hidden ? target : els.recognizeButton).focus({ preventScroll: true });
 }
 
 async function loadMusicXml(xml: string, demo = false): Promise<void> {
@@ -551,10 +581,7 @@ for (const input of [els.cameraInput, els.fileInput]) {
   input.addEventListener("change", () => {
     const file = input.files?.[0];
     input.value = "";
-    if (file) {
-      showImage(file);
-      if (!state.access) refreshAccess();
-    }
+    if (file) takePhoto(file);
   });
 }
 
@@ -569,8 +596,7 @@ els.dropzone.addEventListener("drop", (e) => {
   const file = e.dataTransfer?.files[0];
   if (!file) return;
   if (file.type.startsWith("image/")) {
-    showImage(file);
-    if (!state.access) refreshAccess();
+    takePhoto(file);
   } else {
     void openMusicXml(file);
   }
@@ -618,7 +644,7 @@ els.aiForm.addEventListener("submit", (e) => {
 els.aiLogout.addEventListener("click", () => {
   useCode(null);
   els.aiInvite.querySelector("summary")?.focus();
-  if (state.image) refreshAccess();
+  if (state.image || isKnownVisitor()) refreshAccess();
 });
 els.copyLog.addEventListener("click", () => {
   void navigator.clipboard?.writeText(els.statusLog.textContent ?? "").then(() => {
@@ -741,27 +767,26 @@ $("library-ios").hidden = !isIos;
 
 applyTranslations();
 renderLanguage(getLang());
-const savedCode = storedCode();
-const urlCode = codeFromUrl();
+const linkCode = codeFromUrl();
 // Saved at once: the address no longer has it, and the server may be down or init.js may reload the page.
-if (urlCode) storeCode(urlCode);
-state.code = urlCode ?? savedCode;
+if (linkCode) storeNewCode(linkCode);
+const unconfirmed = linkCode ?? newCode();
+state.code = unconfirmed ?? storedCode();
 renderAi();
 if (state.code) {
   loadAccess().catch((err: unknown) => {
     if (!(err instanceof AiError) || err.code !== "invalid_code") {
-      if (urlCode) setStatus("ai.offline", {}, true);
+      if (unconfirmed) setStatus("ai.offline", {}, true);
       return;
     }
-    if (urlCode && savedCode && savedCode !== urlCode) {
+    rejectCode();
+    if (state.code) {
       setStatus("ai.invalid", {}, true);
-      useCode(savedCode);
       refreshAccess();
       return;
     }
-    useCode(null);
     els.aiInvite.open = true;
-    els.aiFormError.textContent = t("ai.invalid");
+    setFormError("ai.invalid");
   });
 } else if (isKnownVisitor()) {
   refreshAccess();

@@ -67,6 +67,7 @@ export async function recognizeWithModel(
   referer: string,
   effort?: string,
   onAnswer?: (spent: Spent) => void,
+  providers?: readonly string[],
 ): Promise<RecognizeResult> {
   const started = Date.now();
   const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
@@ -87,8 +88,7 @@ export async function recognizeWithModel(
       max_tokens: MAX_OUTPUT_TOKENS,
       ...(effort ? { reasoning: { effort } } : {}),
       response_format: { type: "json_schema", json_schema: { name: "melody", strict: true, schema: MELODY_SCHEMA } },
-      // public/privacy.html names these two; a model from elsewhere needs a change in both places.
-      provider: { only: ["openai", "azure"], zdr: true, data_collection: "deny", require_parameters: true },
+      provider: { ...(providers ? { only: providers } : {}), zdr: true, data_collection: "deny", require_parameters: true },
       usage: { include: true },
     }),
   });

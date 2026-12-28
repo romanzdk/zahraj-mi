@@ -43,7 +43,7 @@ site key into `TURNSTILE_SITE_KEY` in wrangler.toml and its secret into `TURNSTI
 people can read.
 
 Two settings are also written in texts: `FREE_LIMIT` (3) in `src/i18n.ts`, `index.html` and `public/privacy.html`, and the
-maker of `MODEL` in `ai.notice`, `public/privacy.html` and `provider.only` in `src/openrouter.ts`. Change them together.
+maker of `MODEL` in `ai.notice`, `public/privacy.html` and `PROVIDERS` in `src/index.ts`. Change them together.
 
 Then set the repository variable `AI_API_URL` (Settings → Secrets and variables → Actions → Variables)
 to the Worker URL and re-run the CI on `main`. Without it the site cannot read photos.

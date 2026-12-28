@@ -26,10 +26,13 @@ export interface AiAccess {
 
 const API = (import.meta.env.VITE_AI_API_URL as string | undefined)?.replace(/\/$/, "") ?? "";
 const STORAGE_KEY = "aiCode";
+/** A code from an invite link that the server has not confirmed yet. */
+const NEW_CODE_KEY = "aiCodeNew";
 const VISITOR_KEY = "visitorId";
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-/** Longer than the Worker waits for the model, so its answer (and a song given back) still arrives. */
-const TIMEOUT_MS = 130_000;
+const TIMEOUT_MS = 30_000;
+/** Covers a slow upload of several MB plus the longest the Worker waits for the robot check and the model. */
+const READING_TIMEOUT_MS = 300_000;
 
 export function storedCode(): string | null {
   try {
@@ -39,12 +42,31 @@ export function storedCode(): string | null {
   }
 }
 
+/** Keeps the only code that is to be used from now on, or none. */
 export function storeCode(code: string | null): void {
   try {
+    localStorage.removeItem(NEW_CODE_KEY);
     if (code) localStorage.setItem(STORAGE_KEY, code);
     else localStorage.removeItem(STORAGE_KEY);
   } catch {
     // storage may be blocked; the code then lasts for this page only
+  }
+}
+
+export function newCode(): string | null {
+  try {
+    return localStorage.getItem(NEW_CODE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** Kept beside the working code, which must not be lost to a mistyped link. */
+export function storeNewCode(code: string): void {
+  try {
+    localStorage.setItem(NEW_CODE_KEY, code);
+  } catch {
+    // as above
   }
 }
 
@@ -72,7 +94,7 @@ function visitorId(create: boolean): string | null {
 /** Whether this browser has read a photo without an invite before. */
 export const isKnownVisitor = (): boolean => visitorId(false) !== null;
 
-/** Takes ?kod=… (or ?code=…) from an invite link, stores it and removes it from the address bar. */
+/** Takes ?kod=… (or ?code=…) from an invite link and removes it from the address bar. */
 export function codeFromUrl(): string | null {
   const url = new URL(location.href);
   const code = url.searchParams.get("kod") ?? url.searchParams.get("code");
@@ -89,12 +111,12 @@ export class AiError extends Error {
   }
 }
 
-async function call<T>(path: string, headers: Record<string, string>, init: RequestInit = {}): Promise<T> {
+async function call<T>(path: string, headers: Record<string, string>, init: RequestInit = {}, timeoutMs = TIMEOUT_MS): Promise<T> {
   if (!API) throw new AiError("offline", "VITE_AI_API_URL is not set");
   let res: Response;
   // AbortSignal.timeout is missing on iOS 15, where older iPhones end.
   const timeout = new AbortController();
-  window.setTimeout(() => timeout.abort(), TIMEOUT_MS);
+  window.setTimeout(() => timeout.abort(), timeoutMs);
   try {
     res = await fetch(`${API}${path}`, { ...init, headers, signal: timeout.signal });
   } catch (err) {
@@ -154,18 +176,19 @@ export async function recognizeWithAi(
   robotCheck: () => Promise<string>,
 ): Promise<{ musicXml: string; remaining: number }> {
   const images = await pageAndCrops(image);
-  let turnstile: string | undefined;
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (!code) {
     try {
-      turnstile = await robotCheck();
+      headers["X-Turnstile"] = await robotCheck();
     } catch (err) {
-      throw new AiError("robot_check", String(err));
+      throw new AiError(navigator.onLine ? "robot_check" : "offline", String(err));
     }
   }
   const result = await call<{ melody: AiMelody; remaining: number }>(
     "/api/recognize",
-    { ...identity(code, true), "Content-Type": "application/json" },
-    { method: "POST", body: JSON.stringify({ ...images, turnstile }) },
+    { ...identity(code, true), ...headers },
+    { method: "POST", body: JSON.stringify(images) },
+    READING_TIMEOUT_MS,
   );
   return { musicXml: aiMelodyToMusicXml(result.melody), remaining: result.remaining };
 }

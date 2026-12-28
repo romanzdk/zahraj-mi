@@ -1,6 +1,6 @@
 // Note reading against a mocked Worker and robot check. Needs a build with VITE_AI_API_URL=https://ai.invalid.
 import { rmSync, writeFileSync } from "node:fs";
-import { expect, test, type Page, type Request } from "@playwright/test";
+import { expect, test, type Page, type Request, type Route } from "@playwright/test";
 
 let cspViolations: string[] = [];
 
@@ -112,7 +112,7 @@ test("a newcomer reads a photo without signing up", async ({ page }) => {
   const visitor = await page.evaluate(() => localStorage.getItem("visitorId"));
   expect(visitor).toMatch(/^[0-9a-f-]{36}$/);
   expect(seen.reads.map((r) => r.headers()["x-visitor"])).toEqual([visitor, visitor]);
-  expect(seen.reads.map((r) => (r.postDataJSON() as { turnstile: string }).turnstile)).toEqual(["token-1", "token-2"]);
+  expect(seen.reads.map((r) => r.headers()["x-turnstile"])).toEqual(["token-1", "token-2"]);
 });
 
 test("after three songs it offers the pack and counts the interest once", async ({ page }) => {
@@ -169,10 +169,60 @@ for (const [reply, text] of [
     await page.locator("#recognize-button").click();
     await expect(page.locator("#status.error")).toContainText(text);
     await expect(page.locator("#ai-remaining")).toHaveText("Zdarma ti zbývá 3 z 3 písniček.");
+    await expect(page.locator("#recognize-button")).toBeFocused();
     await page.locator("#recognize-button").click();
     await expect(page.locator("#player-card")).toBeVisible();
   });
 }
+
+test("a lost connection on the last free song does not claim that all are used", async ({ page }) => {
+  await mockTurnstile(page);
+  await mockWorker(page, free(1));
+  await page.route("https://ai.invalid/api/recognize", (route) => (route.request().method() === "OPTIONS" ? route.fulfill({ status: 204, headers: cors }) : route.abort()));
+  await openCzech(page);
+  await pickPhoto(page);
+  await expect(page.locator("#ai-remaining")).toContainText("1 z 3");
+  // The Worker has not noticed the lost connection yet, so the song still counts there.
+  const seen = await mockWorker(page, free(0));
+  await page.route("https://ai.invalid/api/recognize", (route) => (route.request().method() === "OPTIONS" ? route.fulfill({ status: 204, headers: cors }) : route.abort()));
+  await page.locator("#recognize-button").click();
+  await expect(page.locator("#status.error")).toContainText("neodpovídá");
+  await expect(page.locator("#recognize-button")).toBeVisible();
+  await expect(page.locator("#more")).toBeHidden();
+  expect(seen.me).toHaveLength(0);
+});
+
+test("with no songs left, another photo asks the server again", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("visitorId", "11111111-2222-4333-8444-555555555555"));
+  await mockWorker(page, free(0));
+  await openCzech(page);
+  await expect(page.locator("#more")).toBeVisible();
+  await mockWorker(page, free(1));
+  await pickPhoto(page);
+  await expect(page.locator("#recognize-button")).toBeVisible();
+  await expect(page.locator("#more")).toBeHidden();
+});
+
+test("a slow upload does not end the reading", async ({ page }) => {
+  await mockTurnstile(page);
+  await mockWorker(page, free(3));
+  let answer = (): void => undefined;
+  await page.route("https://ai.invalid/api/recognize", async (route) => {
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    await new Promise<void>((resolve) => (answer = resolve));
+    return route.fulfill({ ...read(2), headers: cors }).catch(() => undefined);
+  });
+  await page.clock.install();
+  await openCzech(page);
+  await pickPhoto(page);
+  const sent = page.waitForRequest((r) => r.url().endsWith("/api/recognize") && r.method() === "POST");
+  await page.locator("#recognize-button").click();
+  await page.clock.runFor(100);
+  await sent;
+  await page.clock.runFor(200_000);
+  answer();
+  await expect(page.locator("#status-text")).toContainText("Zkontroluj noty");
+});
 
 test("a blocked or failed robot check sends nothing to the Worker", async ({ page }) => {
   await page.route("https://challenges.cloudflare.com/**", (route) => route.abort());
@@ -187,6 +237,17 @@ test("a blocked or failed robot check sends nothing to the Worker", async ({ pag
   await page.locator("#recognize-button").click();
   await expect(page.locator("#status-log")).toContainText("300030");
   expect(seen.reads).toHaveLength(0);
+});
+
+test("without a signal it says so instead of blaming the ad blocker", async ({ page, context }) => {
+  await page.route("https://challenges.cloudflare.com/**", (route) => route.abort());
+  await mockWorker(page, free(3), [read(2)]);
+  await openCzech(page);
+  await pickPhoto(page);
+  await expect(page.locator("#ai-remaining")).toContainText("3 z 3");
+  await context.setOffline(true);
+  await page.locator("#recognize-button").click();
+  await expect(page.locator("#status.error")).toContainText("Zkontroluj připojení");
 });
 
 test("the demo is never sent and never costs a song", async ({ page }) => {
@@ -220,10 +281,33 @@ test("on a phone the progress, the songs left and the offer are on the screen", 
   await expect(page.locator("#status-text")).toBeInViewport({ ratio: 0.95 });
 });
 
+test("on a phone with saved songs the photo's read button comes to the screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 600 });
+  await page.addInitScript(() => {
+    const song = (i: number) => ({ id: `s${i}`, name: `Song ${i}`, createdAt: i, xml: `<x${i}/>`, thumb: null });
+    for (let i = 0; i < 12; i++) localStorage.setItem(`zahraj-mi.song.s${i}`, JSON.stringify(song(i)));
+  });
+  await mockWorker(page, free(3));
+  await openCzech(page);
+  await expect(page.locator("#library-list li")).toHaveCount(12);
+  await pickPhoto(page);
+  await expect(page.locator("#recognize-button")).toBeInViewport({ ratio: 0.95 });
+});
+
 test("a returning visitor with no songs left sees the offer right away", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("visitorId", "11111111-2222-4333-8444-555555555555"));
   await mockWorker(page, free(0));
   await openCzech(page);
+  await expect(page.locator("#more")).toBeVisible();
+});
+
+test("signing out of an invite shows the free songs again", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("visitorId", "11111111-2222-4333-8444-555555555555"));
+  await mockWorker(page, { json: { name: "Jana", remaining: 5 } });
+  await openCzech(page, "./?kod=test-code-123");
+  await expect(page.locator("#ai-remaining")).toContainText("Jana");
+  await mockWorker(page, free(0));
+  await page.locator("#ai-logout").click();
   await expect(page.locator("#more")).toBeVisible();
 });
 
@@ -326,6 +410,28 @@ test("an invite link survives a server that is down", async ({ page }) => {
   await expect(page.locator("#ai-remaining")).toContainText("Jana");
 });
 
+test("a bad invite link opened while the server is down does not lose the invite that works", async ({ page }) => {
+  const server = (route: Route) => {
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    const good = route.request().headers()["authorization"] === "Bearer good-code-1";
+    return route.fulfill({ ...(good ? { json: { name: "Jana", remaining: 5 } } : fail(401, "invalid_code")), headers: cors });
+  };
+  await page.route("https://ai.invalid/api/me", server);
+  await openCzech(page, "./?kod=good-code-1");
+  await expect(page.locator("#ai-remaining")).toContainText("Jana");
+
+  await page.unroute("https://ai.invalid/api/me");
+  await page.route("https://ai.invalid/api/me", (route) => route.abort());
+  await page.goto("./?kod=bad-code-22");
+  await expect(page.locator("#status.error")).toContainText("neodpovídá");
+
+  await page.unroute("https://ai.invalid/api/me");
+  await page.route("https://ai.invalid/api/me", server);
+  await page.goto("./");
+  await expect(page.locator("#status.error")).toContainText("Tenhle kód neplatí");
+  await expect(page.locator("#ai-remaining")).toContainText("Jana");
+});
+
 test("a bad invite link does not replace the invite that works", async ({ page }) => {
   await page.route("https://ai.invalid/api/me", (route) => {
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
@@ -340,16 +446,43 @@ test("a bad invite link does not replace the invite that works", async ({ page }
   expect(await page.evaluate(() => localStorage.getItem("aiCode"))).toBe("good-code-1");
 });
 
-test("a paid reading is saved even when the notes cannot be drawn", async ({ page }) => {
+/** The app parses the melody first, the score drawing second. The demo has another title, so it is drawn. */
+const breakDrawing = () => {
+  const original = DOMParser.prototype.parseFromString;
+  let parsed = 0;
+  DOMParser.prototype.parseFromString = function (text, type) {
+    if (text.includes("<work-title>Test</work-title>") && ++parsed > 1) throw new Error("cannot draw");
+    return original.call(this, text, type);
+  };
+};
+
+test("a song that can be neither saved nor drawn is not called saved, and the old score goes away", async ({ page }) => {
+  await page.addInitScript(breakDrawing);
   await page.addInitScript(() => {
-    const original = DOMParser.prototype.parseFromString;
-    let parsed = 0;
-    // The app parses the melody first, the score drawing second.
-    DOMParser.prototype.parseFromString = function (text, type) {
-      if (text.includes("<score-partwise") && ++parsed > 1) throw new Error("cannot draw");
-      return original.call(this, text, type);
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (value.includes("<score-partwise")) throw new DOMException("full", "QuotaExceededError");
+      original.call(this, key, value);
     };
   });
+  await mockTurnstile(page);
+  await mockWorker(page, free(3), [read(2)]);
+  await openCzech(page);
+  await page.locator("#demo-button").click();
+  await expect(page.locator("#score svg").first()).toBeVisible();
+  await pickAnotherPhoto(page);
+  await page.locator("#recognize-button").click();
+  await expect(page.locator("#ai-remaining")).toBeFocused();
+  await expect(page.locator("#status.error")).toContainText("nepodařilo uložit");
+  await expect(page.locator("#score svg")).toHaveCount(0);
+
+  await page.locator("#reset-button").click();
+  await page.locator("#demo-button").click();
+  await expect(page.locator("#score svg").first()).toBeVisible();
+});
+
+test("a paid reading is saved even when the notes cannot be drawn", async ({ page }) => {
+  await page.addInitScript(breakDrawing);
   await mockTurnstile(page);
   await mockWorker(page, free(3), [read(2)]);
   await openCzech(page);
@@ -377,6 +510,8 @@ test("a wrong code is refused", async ({ page }) => {
   await page.locator("#ai-code").fill("wrong-code");
   await page.locator("#ai-form button").click();
   await expect(page.locator("#ai-form-error")).toHaveText("Tenhle kód neplatí.");
+  await page.locator("[data-lang=en]").click();
+  await expect(page.locator("#ai-form-error")).toHaveText("This code is not valid.");
   await expect(page.locator("#ai-remaining")).toBeHidden();
 });
 

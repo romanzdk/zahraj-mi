@@ -8,6 +8,17 @@ export class ScoreView {
   constructor(private readonly container: HTMLElement) {}
 
   async show(musicXml: string): Promise<void> {
+    try {
+      await this.draw(musicXml);
+    } catch (err) {
+      // The previous song's score must not stay under the new melody.
+      this.osmd = null;
+      this.container.replaceChildren();
+      throw err;
+    }
+  }
+
+  private async draw(musicXml: string): Promise<void> {
     if (!this.osmd) {
       const { OpenSheetMusicDisplay } = await import("opensheetmusicdisplay");
       this.osmd = new OpenSheetMusicDisplay(this.container, {

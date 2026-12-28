@@ -125,7 +125,8 @@
         <p>
           Do úložiště prohlížeče (localStorage) aplikace ukládá jazyk, barevný motiv, uložené písně s malým náhledem fotky, náhodné číslo
           pro počítání písniček, kód pozvánky a to, že jsi klikl(a) na „Chci další“. Na server aplikace jde jen náhodné číslo
-          nebo kód pozvánky; vše smažeš vymazáním dat webu v prohlížeči.
+          nebo kód pozvánky. Vymazáním dat webu v prohlížeči smažeš, co je uložené v něm; počty na serveru se smažou samy po dobách
+          uvedených výše, nebo dřív, když mi napíšeš (pošli i náhodné číslo, <code>visitorId</code> v úložišti prohlížeče, jinak je nenajdu).
         </p>
 
         <h2>Hosting</h2>
@@ -199,7 +200,9 @@
         <p>
           The app keeps your language, colour theme, saved songs with a small thumbnail of the photo, the random number for counting songs, the
           invite code and whether you clicked “I want more” in browser storage (localStorage). Only the random number or the
-          invite code goes to the app's server; clear the site data in your browser to delete everything.
+          invite code goes to the app's server. Clearing the site data deletes what is in your browser; the counts on the server are
+          deleted after the periods above, or sooner if you write to me (include the random number, <code>visitorId</code> in browser
+          storage, otherwise I cannot find them).
         </p>
 
         <h2>Hosting</h2>

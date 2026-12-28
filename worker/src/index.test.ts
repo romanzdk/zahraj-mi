@@ -171,8 +171,8 @@ describe("reading without an invite", () => {
     const res = await worker.fetch(
       req("/api/recognize", {
         method: "POST",
-        headers: { "X-Visitor": id, "CF-Connecting-IP": ip },
-        body: JSON.stringify({ image: "data:image/jpeg;base64,AAAA", turnstile: token }),
+        headers: { "X-Visitor": id, "X-Turnstile": token, "CF-Connecting-IP": ip },
+        body: JSON.stringify({ image: "data:image/jpeg;base64,AAAA" }),
       }),
       e,
     );
@@ -251,13 +251,24 @@ describe("reading without an invite", () => {
     const res = await worker.fetch(
       req("/api/recognize", {
         method: "POST",
-        headers: { "X-Visitor": ANNA, "Content-Length": size },
-        body: JSON.stringify({ image: "data:image/jpeg;base64,AAAA", turnstile: "human" }),
+        headers: { "X-Visitor": ANNA, "X-Turnstile": "human", "Content-Length": size },
+        body: JSON.stringify({ image: "data:image/jpeg;base64,AAAA" }),
       }),
       env(),
     );
     expect(res.status).toBe(413);
     expect(siteverify).not.toHaveBeenCalled();
+  });
+
+  it("does not even read the photo of a robot, which could fill the memory", async () => {
+    stubServices();
+    const request = req("/api/recognize", { method: "POST", headers: { "X-Visitor": ANNA, "X-Turnstile": "robot" }, body: "{}" });
+    expect((await worker.fetch(request, env())).status).toBe(403);
+    expect(request.bodyUsed).toBe(false);
+  });
+
+  it("lets the page send the robot check across origins", () => {
+    expect(corsHeaders("https://romanzdk.github.io", "https://romanzdk.github.io")["Access-Control-Allow-Headers"]).toContain("X-Turnstile");
   });
 
   it("reads nothing when a limit is not a number", async () => {
@@ -408,7 +419,7 @@ describe("a visitor who leaves during the reading", () => {
       return Response.json({ error: { message: "boom" } }, { status: 500 });
     });
     const e = env();
-    const visitor = { "X-Visitor": "11111111-2222-4333-8444-555555555555" };
+    const visitor = { "X-Visitor": "11111111-2222-4333-8444-555555555555", "X-Turnstile": "t" };
     const usage = (name: string) => e.USAGE.get(e.USAGE.idFromName(name));
     await usage(`visitor:${visitor["X-Visitor"]}`).take(3, "ever", 1);
     await worker.fetch(
@@ -416,7 +427,7 @@ describe("a visitor who leaves during the reading", () => {
         method: "POST",
         headers: visitor,
         signal: leave.signal,
-        body: JSON.stringify({ image: "data:image/jpeg;base64,AAAA", turnstile: "t" }),
+        body: JSON.stringify({ image: "data:image/jpeg;base64,AAAA" }),
       }),
       e,
     );
@@ -436,13 +447,13 @@ describe("a visitor who leaves during the reading", () => {
       return Response.json({ success: true });
     });
     const e = env();
-    const visitor = { "X-Visitor": "11111111-2222-4333-8444-555555555555" };
+    const visitor = { "X-Visitor": "11111111-2222-4333-8444-555555555555", "X-Turnstile": "t" };
     await worker.fetch(
       req("/api/recognize", {
         method: "POST",
         headers: visitor,
         signal: leave.signal,
-        body: JSON.stringify({ image: "data:image/jpeg;base64,AAAA", turnstile: "t" }),
+        body: JSON.stringify({ image: "data:image/jpeg;base64,AAAA" }),
       }),
       e,
     );
