@@ -174,7 +174,7 @@ export async function recognizeWithAi(
   image: Blob,
   code: string | null,
   robotCheck: () => Promise<string>,
-): Promise<{ musicXml: string; remaining: number }> {
+): Promise<{ melody: AiMelody; remaining: number }> {
   const images = await pageAndCrops(image);
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (!code) {
@@ -190,7 +190,7 @@ export async function recognizeWithAi(
     { method: "POST", body: JSON.stringify(images) },
     READING_TIMEOUT_MS,
   );
-  return { musicXml: aiMelodyToMusicXml(result.melody), remaining: result.remaining };
+  return result;
 }
 
 const DIVISIONS = 24;
@@ -248,4 +248,9 @@ export function aiMelodyToMusicXml(m: AiMelody): string {
 <score-partwise version="4.0">${m.title ? `<work><work-title>${escapeXml(m.title)}</work-title></work>` : ""}
 <part-list><score-part id="P1"><part-name print-object="no">Melodie</part-name></score-part></part-list>
 <part id="P1">${measures.join("\n")}</part></score-partwise>`;
+}
+
+export function mergeAiMelodies(pages: AiMelody[]): AiMelody {
+  if (!pages.length) throw new Error("Missing pages");
+  return { ...pages[0], measures: pages.flatMap(page => page.measures) };
 }

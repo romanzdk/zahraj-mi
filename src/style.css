@@ -611,6 +611,7 @@ select:focus-visible {
   color: var(--muted);
 }
 
+#editor select,
 .controls select,
 .controls input[type="number"] {
   min-height: 40px;
@@ -968,4 +969,72 @@ footer p {
 
 .more p:last-child {
   margin: 0;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+
+label.btn:focus-within,
+label.link:focus-within {
+  outline: 3px solid var(--accent);
+  outline-offset: 4px;
+}
+
+#pages {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+
+#pages img:not(:only-child) {
+  min-width: 0;
+  object-fit: contain;
+  max-height: 180px;
+}
+
+#editor {
+  background: var(--surface-2);
+  border-radius: var(--radius);
+  padding: 12px;
+}
+
+#edit-toggle, #editor .actions {
+  margin-block: 12px;
+}
+
+#editor .btn {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 6px 10px;
+  flex: none;
+}
+
+#note-list {
+  max-height: 13rem;
+  overflow: auto;
+  padding: 5px;
+}
+
+#note-list fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin-bottom: 8px;
+}
+
+#note-list legend {
+  color: var(--muted);
+}
+
+#note-list [aria-pressed="true"], #edit-toggle[aria-expanded="true"] {
+  background: var(--accent);
+  color: var(--accent-text);
 }

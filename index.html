@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self' https://gc.zgo.at https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; worker-src blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://zahrajmi.goatcounter.com; connect-src 'self' https://zahrajmi.goatcounter.com; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
+      content="default-src 'none'; script-src 'self' https://gc.zgo.at https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://zahrajmi.goatcounter.com; connect-src 'self' https://zahrajmi.goatcounter.com; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
     />
     <title>Zahraj mi – noty z fotky jako melodie ke zpívání</title>
     <meta
@@ -103,12 +103,12 @@
         <div id="dropzone" class="dropzone">
           <div class="actions">
             <label class="btn primary">
-              <input id="camera-input" type="file" accept="image/*" capture="environment" hidden />
+              <input id="camera-input" type="file" accept="image/*" capture="environment" class="sr-only" />
               <svg class="icon" aria-hidden="true"><use href="#i-camera" /></svg>
               <span data-i18n="step1.camera"></span>
             </label>
             <label class="btn">
-              <input id="file-input" type="file" accept="image/*" hidden />
+              <input id="file-input" type="file" accept="image/*,application/pdf" multiple class="sr-only" />
               <svg class="icon" aria-hidden="true"><use href="#i-upload" /></svg>
               <span data-i18n="step1.upload"></span>
             </label>
@@ -120,7 +120,7 @@
           </button>
           <p class="links">
             <label class="link">
-              <input id="xml-input" type="file" accept=".musicxml,.xml,.mxl,application/vnd.recordare.musicxml+xml" hidden />
+              <input id="xml-input" type="file" accept=".musicxml,.xml,.mxl,application/vnd.recordare.musicxml+xml" class="sr-only" />
               <span data-i18n="step1.musicxml"></span>
             </label>
           </p>
@@ -133,7 +133,8 @@
         </div>
 
         <div id="preview" class="preview" hidden>
-          <img id="preview-img" alt="" />
+          <div id="pages"></div>
+          <p id="page-count" role="status"></p>
           <div class="actions">
             <button type="button" class="btn primary" id="recognize-button" data-i18n="step1.recognize"></button>
             <button type="button" class="btn" id="reset-button" data-i18n="step1.another"></button>
@@ -222,14 +223,40 @@
 
           <div class="field checks">
             <label class="check"><input id="count-in" type="checkbox" checked /> <span data-i18n="player.countIn"></span></label>
+            <label class="check"><input id="repeats" type="checkbox" checked /> <span data-i18n="player.repeats"></span></label>
             <label class="check"><input id="loop" type="checkbox" /> <span data-i18n="player.loop"></span></label>
           </div>
         </div>
 
+        <button class="btn" id="edit-toggle" aria-controls="editor" aria-expanded="false" data-i18n="edit.toggle"></button>
+        <div id="editor" hidden>
+          <div class="actions">
+            <label><span data-i18n="edit.meter"></span> <select id="meter"></select></label>
+            <button class="btn" id="undo" data-i18n="edit.undo"></button>
+          </div>
+          <div id="note-list"></div>
+          <div class="actions">
+            <button class="btn" id="previous-note" data-i18n-label="edit.prev">←</button>
+            <output id="selected-note"></output>
+            <button class="btn" id="next-note" data-i18n-label="edit.next">→</button>
+          </div>
+          <div class="actions" role="group" data-i18n-label="edit.pitch">
+            <button class="btn" data-shift="-12">−12</button>
+            <button class="btn" data-shift="-1">−1</button>
+            <button class="btn" data-shift="1">+1</button>
+            <button class="btn" data-shift="12">+12</button>
+          </div>
+          <div class="actions">
+            <label><span data-i18n="edit.duration"></span> <select id="duration"></select></label>
+            <button class="btn" id="insert-note" data-i18n="edit.insert"></button>
+            <button class="btn" id="remove-note" data-i18n="edit.remove"></button>
+          </div>
+        </div>
         <div id="score" class="score"></div>
 
         <div class="actions downloads">
           <button type="button" class="btn" id="download-midi" data-i18n="download.midi"></button>
+          <button type="button" class="btn" id="download-mp3" data-i18n="download.mp3"></button>
           <button type="button" class="btn" id="download-xml" data-i18n="download.musicxml"></button>
         </div>
       </section>

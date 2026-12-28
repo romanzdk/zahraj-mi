@@ -1,14 +1,16 @@
 import "./style.css";
 import { unzipSync, strFromU8 } from "fflate";
 import { countEvent } from "./analytics";
-import { AiError, checkAccess, codeFromUrl, isKnownVisitor, newCode, recognizeWithAi, storeCode, storeNewCode, storedCode, type AiAccess } from "./ai";
+import { setupEditor } from "./editor-view";
+import { maxPages, PageLimit, pdfPages } from "./pdf";
+import { AiError, mergeAiMelodies, aiMelodyToMusicXml, type AiMelody, checkAccess, codeFromUrl, isKnownVisitor, newCode, recognizeWithAi, storeCode, storeNewCode, storedCode, type AiAccess } from "./ai";
 import { applyTranslations, getLang, setLang, t, type Key, type Lang } from "./i18n";
 import { melodyRange, midiToName, parseMusicXml, type Melody } from "./melody";
 import { melodyToMidi } from "./midi";
 import { isIos } from "./device";
 import { diagnostics } from "./diagnostics";
 import { deleteSong, listSongs, saveSong, updateSong, type Song, type SongSettings } from "./library";
-import { Player, type InstrumentId } from "./player";
+import { Player, type PlayOptions, type InstrumentId } from "./player";
 import { ScoreView } from "./score";
 import { humanToken } from "./turnstile";
 import { fitToVoice, VOICES } from "./voice";
@@ -22,7 +24,8 @@ const els = {
   xmlInput: $<HTMLInputElement>("xml-input"),
   demoButton: $<HTMLButtonElement>("demo-button"),
   preview: $("preview"),
-  previewImg: $<HTMLImageElement>("preview-img"),
+  pages: $("pages"),
+  pageCount: $("page-count"),
   recognizeButton: $<HTMLButtonElement>("recognize-button"),
   resetButton: $<HTMLButtonElement>("reset-button"),
   turnstile: $("turnstile"),
@@ -58,6 +61,8 @@ const els = {
   fromMeasure: $<HTMLInputElement>("from-measure"),
   toMeasure: $<HTMLInputElement>("to-measure"),
   countIn: $<HTMLInputElement>("count-in"),
+  repeats: $<HTMLInputElement>("repeats"),
+  downloadMp3: $<HTMLButtonElement>("download-mp3"),
   loop: $<HTMLInputElement>("loop"),
   score: $("score"),
   downloadMidi: $<HTMLButtonElement>("download-midi"),
@@ -70,8 +75,8 @@ const player = new Player();
 const scoreView = new ScoreView(els.score);
 
 const state = {
-  image: null as Blob | null,
-  imageUrl: "",
+  pages: [] as Blob[],
+  completed: [] as AiMelody[],
   musicXml: "",
   melody: null as Melody | null,
   transpose: 0,
@@ -108,6 +113,9 @@ function setBusy(busy: boolean): void {
   els.recognizeButton.disabled = busy;
   els.resetButton.disabled = busy;
   els.demoButton.disabled = busy;
+  els.dropzone.inert = busy;
+  $("edit-toggle").inert = busy;
+  $("editor").inert = busy;
   els.library.inert = busy;
   els.aiBox.inert = busy;
   renderStatus();
@@ -115,35 +123,55 @@ function setBusy(busy: boolean): void {
 
 const scrollTo = (el: HTMLElement, block: ScrollLogicalPosition = "start") => el.scrollIntoView({ block });
 
-/** The demo is only shown: its notes come from a file, so there is nothing to read. */
-function showImage(file: Blob, demo = false): void {
-  if (state.imageUrl) URL.revokeObjectURL(state.imageUrl);
-  state.image = demo ? null : file;
-  state.imageUrl = URL.createObjectURL(file);
-  els.previewImg.src = state.imageUrl;
+function showPages(pages: Blob[], demo = false): void {
+  resetInput();
+  state.pages = demo ? [] : pages;
+  for (const page of pages) {
+    const img = new Image();
+    if (!els.pages.childElementCount) img.id = "preview-img";
+    img.src = URL.createObjectURL(page);
+    img.alt = "";
+    els.pages.append(img);
+  }
   els.preview.hidden = false;
   els.dropzone.hidden = true;
-  setStatus(null);
   renderAi();
   if (demo) return;
-  // Saved songs push the photo and its button below the screen; the photo has no height until it loads.
   const show = () => {
-    // The notice says where the photo goes, so it must be seen together with the button above it.
-    if (state.image === file) scrollTo(els.more.hidden ? els.aiNotice : els.more, "nearest");
+    if (state.pages === pages) scrollTo(els.more.hidden ? els.aiNotice : els.more, "nearest");
   };
-  els.previewImg.decode().then(show, show);
-}
-
-/** A photo to read. The count is asked again at zero: a lost reading may have been given back since. */
-function takePhoto(file: Blob): void {
-  showImage(file);
+  els.pages.querySelector("img")!.decode().then(show, show);
   if (!state.access || state.access.remaining === 0) refreshAccess();
 }
 
+const isPdf = (file: File) => file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+
+async function choosePages(files: File[]) {
+  if (!files.length || state.busy) return;
+  if (files.length > maxPages || (files.length > 1 && files.some(isPdf))) {
+    setStatus("pages.limit", { n: maxPages }, true);
+    return;
+  }
+  if (!isPdf(files[0])) {
+    showPages(files);
+    return;
+  }
+  setBusy(true);
+  setStatus("pages.prepare");
+  try {
+    showPages(await pdfPages(files[0]));
+  } catch (error) {
+    setStatus(error instanceof PageLimit ? "pages.limit" : "pages.bad", { n: maxPages }, true, String(error));
+  } finally {
+    setBusy(false);
+  }
+}
+
 function resetInput(): void {
-  if (state.imageUrl) URL.revokeObjectURL(state.imageUrl);
-  state.image = null;
-  state.imageUrl = "";
+  for (const img of els.pages.querySelectorAll("img")) URL.revokeObjectURL(img.src);
+  els.pages.replaceChildren();
+  state.pages = [];
+  state.completed = [];
   els.preview.hidden = true;
   els.dropzone.hidden = false;
   setStatus(null);
@@ -160,7 +188,10 @@ try {
 function renderAi(): void {
   const { access, code } = state;
   const usedUp = !code && access?.remaining === 0;
-  els.recognizeButton.hidden = usedUp || !state.image;
+  els.recognizeButton.hidden = usedUp || !state.pages.length;
+  els.pageCount.hidden = state.pages.length < 2;
+  els.pageCount.textContent = t("pages.count", { n: state.pages.length });
+  if (state.completed.length && !state.busy) els.pageCount.textContent += " " + t("pages.retry", { n: state.completed.length });
   els.more.hidden = !usedUp;
   els.moreButton.hidden = wantsMore;
   els.moreThanks.textContent = wantsMore ? t("more.thanks") : "";
@@ -235,8 +266,8 @@ const AI_ERRORS: Partial<Record<string, Key>> = {
 };
 
 async function readNotes(): Promise<void> {
-  const { image, code } = state;
-  if (!image || state.busy) return;
+  const { pages, completed, code } = state;
+  if (!pages.length || state.busy) return;
   setBusy(true);
   setStatus("ai.working");
   scrollTo(els.status, "nearest");
@@ -244,22 +275,35 @@ async function readNotes(): Promise<void> {
   try {
     const access = state.access ?? (await loadAccess());
     if (!code && access.remaining === 0) throw new AiError("free_used", "no free songs left");
-    const { musicXml, remaining } = await recognizeWithAi(image, code, async () => {
-      const token = await humanToken(els.turnstile, access.siteKey ?? "", getLang(), () => {
-        setStatus("ai.confirmHuman");
-        scrollTo(els.status, "nearest");
+    if (pages.length > 1 && pages.length - completed.length > access.remaining) {
+      setBusy(false);
+      setStatus("pages.insufficient", {}, true);
+      return;
+    }
+    while (completed.length < pages.length) {
+      const progress = () => pages.length === 1 ? setStatus("ai.working")
+        : setStatus("pages.progress", { i: completed.length + 1, n: pages.length });
+      progress();
+      const { melody, remaining } = await recognizeWithAi(pages[completed.length], code, async () => {
+        const token = await humanToken(els.turnstile, access.siteKey ?? "", getLang(), () => {
+          setStatus("ai.confirmHuman");
+          scrollTo(els.status, "nearest");
+        });
+        progress();
+        return token;
       });
-      setStatus("ai.working");
-      return token;
-    });
-    state.access = { ...access, remaining };
+      state.access = { ...access, remaining };
+      completed.push(melody);
+    }
+    const musicXml = aiMelodyToMusicXml(mergeAiMelodies(completed));
     // The song is paid for: save it before drawing, which can fail.
     openMelody(musicXml);
     countEvent("rozpoznano");
     setStatus("status.done");
-    remember(musicXml, image);
+    remember(musicXml, pages[0]);
     // Another tap would read the same photo again and cost another song.
-    state.image = null;
+    state.pages = [];
+    state.completed = [];
     done = true;
     await scoreView.show(musicXml).catch((err: unknown) => {
       // When saving failed too, that message matters more.
@@ -292,7 +336,12 @@ async function readNotes(): Promise<void> {
 
 async function loadMusicXml(xml: string, demo = false): Promise<void> {
   openMelody(xml, demo);
-  await scoreView.show(xml);
+  $("edit-toggle").inert = true;
+  try {
+    await scoreView.show(xml);
+  } finally {
+    $("edit-toggle").inert = false;
+  }
 }
 
 /** Everything but the drawn score. */
@@ -300,6 +349,8 @@ function openMelody(xml: string, demo = false): void {
   const melody = parseMusicXml(xml);
   if (melody.notes.length === 0) throw new AiError("no_notes", "no notes");
   player.reset();
+  editor.reset(xml, melody);
+  els.repeats.checked = true;
   state.musicXml = xml;
   state.melody = melody;
   state.transpose = 0;
@@ -315,6 +366,26 @@ function openMelody(xml: string, demo = false): void {
   els.playerCard.hidden = false;
   renderPlayer();
 }
+
+const editor = setupEditor((xml, preview) => {
+  player.stop();
+  els.countin.textContent = "";
+  const melody = parseMusicXml(xml);
+  state.musicXml = xml;
+  state.melody = melody;
+  els.playerCard.dataset.pitches = melody.notes.map(n => n.midi).join(",");
+  renderPlayer();
+  if (preview !== undefined) player.playPitch(preview + state.transpose, els.instrument.value as InstrumentId, 0.4).catch(soundFailed);
+  if (state.songId) {
+    try {
+      updateSong(state.songId, { xml });
+    } catch {
+      setStatus("status.notSaved", {}, true);
+    }
+  } else remember(xml, null);
+  void scoreView.show(xml).catch(err => setStatus("status.notDrawn", {}, true, String(err)));
+  return melody;
+});
 
 function renderPlayer(): void {
   const m = state.melody;
@@ -347,20 +418,25 @@ function restartIfPlaying(): void {
   if (player.isPlaying) void play();
 }
 
-async function play(): Promise<void> {
-  const m = state.melody;
-  if (!m) return;
+function playOptions(m: Melody): PlayOptions {
   const from = Number(els.fromMeasure.value) || 1;
   const to = Number(els.toMeasure.value) || m.measureCount;
-  const started = player.play(m, {
+  return {
     tempo: Number(els.tempo.value),
     transpose: state.transpose,
     instrument: els.instrument.value as InstrumentId,
     countIn: els.countIn.checked,
     loop: els.loop.checked,
+    repeats: els.repeats.checked,
     fromMeasure: Math.min(from, to) - 1,
     toMeasure: Math.max(from, to) - 1,
-  });
+  };
+}
+
+async function play(): Promise<void> {
+  const m = state.melody;
+  if (!m) return;
+  const started = player.play(m, playOptions(m));
   renderPlayer();
   try {
     await started;
@@ -384,8 +460,8 @@ function clearSoundError(): void {
   if (state.statusKey?.key === "player.loadError") setStatus(null);
 }
 
-function download(data: BlobPart, type: string, ext: string): void {
-  const name = (state.melody?.title || "melodie").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "melodie";
+function download(data: BlobPart, type: string, ext: string, title = state.melody?.title): void {
+  const name = (title || "melodie").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "") || "melodie";
   const url = URL.createObjectURL(new Blob([data], { type }));
   const a = document.createElement("a");
   a.href = url;
@@ -423,6 +499,7 @@ function renderLanguage(lang: Lang): void {
     b.setAttribute("aria-pressed", String(b.dataset.lang === lang));
   });
   fillVoiceOptions();
+  editor.render();
   renderStatus();
   renderPlayer();
   renderAi();
@@ -448,6 +525,7 @@ function currentSettings(): SongSettings {
     to: Number(els.toMeasure.value),
     countIn: els.countIn.checked,
     loop: els.loop.checked,
+    repeats: els.repeats.checked,
   };
 }
 
@@ -462,6 +540,7 @@ function applySettings(s: SongSettings): void {
   els.toMeasure.value = String(s.to);
   els.countIn.checked = s.countIn;
   els.loop.checked = s.loop;
+  els.repeats.checked = s.repeats ?? true;
   player.preload(els.instrument.value as InstrumentId).catch(soundFailed);
   renderPlayer();
 }
@@ -583,9 +662,9 @@ player.setEvents({
 
 for (const input of [els.cameraInput, els.fileInput]) {
   input.addEventListener("change", () => {
-    const file = input.files?.[0];
+    const files = Array.from(input.files ?? []);
     input.value = "";
-    if (file) takePhoto(file);
+    void choosePages(files);
   });
 }
 
@@ -597,13 +676,9 @@ els.dropzone.addEventListener("dragleave", () => els.dropzone.classList.remove("
 els.dropzone.addEventListener("drop", (e) => {
   e.preventDefault();
   els.dropzone.classList.remove("over");
-  const file = e.dataTransfer?.files[0];
-  if (!file) return;
-  if (file.type.startsWith("image/")) {
-    takePhoto(file);
-  } else {
-    void openMusicXml(file);
-  }
+  const files = Array.from(e.dataTransfer?.files ?? []);
+  if (files.length === 1 && /\.(musicxml|xml|mxl)$/i.test(files[0].name)) void openMusicXml(files[0]);
+  else void choosePages(files);
 });
 
 async function openMusicXml(file: File): Promise<void> {
@@ -627,7 +702,7 @@ els.xmlInput.addEventListener("change", () => {
 els.demoButton.addEventListener("click", async () => {
   const base = `${import.meta.env.BASE_URL}demo/oda-na-radost`;
   const [img, xml] = await Promise.all([fetch(`${base}.png`).then((r) => r.blob()), fetch(`${base}.musicxml`).then((r) => r.text())]);
-  showImage(img, true);
+  showPages([img], true);
   await loadMusicXml(xml, true);
   scrollTo(els.playerCard);
 });
@@ -649,7 +724,7 @@ els.aiLogout.addEventListener("click", () => {
   useCode(null);
   if (!state.busy) setStatus(null);
   els.aiInvite.querySelector("summary")?.focus();
-  if (state.image || isKnownVisitor()) refreshAccess();
+  if (state.pages.length || isKnownVisitor()) refreshAccess();
 });
 els.copyLog.addEventListener("click", () => {
   void navigator.clipboard?.writeText(els.statusLog.textContent ?? "").then(() => {
@@ -693,7 +768,7 @@ els.instrument.addEventListener("change", () => {
   player.preload(els.instrument.value as InstrumentId).catch(soundFailed);
   restartIfPlaying();
 });
-for (const el of [els.fromMeasure, els.toMeasure, els.countIn, els.loop]) el.addEventListener("change", restartIfPlaying);
+for (const el of [els.fromMeasure, els.toMeasure, els.countIn, els.loop, els.repeats]) el.addEventListener("change", restartIfPlaying);
 
 els.playerCard.addEventListener("change", saveSettings);
 
@@ -718,6 +793,28 @@ els.libraryList.addEventListener("click", (e) => {
   renderLibrary();
   // The list is rebuilt, so keyboard focus goes back to the same button, or to the first song after a delete.
   (els.libraryList.querySelector<HTMLElement>(`li[data-id="${song.id}"] .${action}`) ?? els.libraryList.querySelector<HTMLElement>(".song-open"))?.focus();
+});
+
+els.downloadMp3.addEventListener("click", async () => {
+  const m = state.melody;
+  if (!m) return;
+  const options = playOptions(m);
+  const title = listSongs().find(song => song.id === state.songId)?.name || m.title;
+  const button = els.downloadMp3;
+  button.disabled = true;
+  button.dataset.i18n = "download.rendering";
+  button.textContent = t("download.rendering");
+  try {
+    const { renderMp3 } = await import("./mp3");
+    download(await renderMp3(m, options), "audio/mpeg", "mp3", title);
+  } catch (err) {
+    setStatus("download.error", {}, true, String(err));
+    scrollTo(els.status, "nearest");
+  } finally {
+    button.disabled = false;
+    button.dataset.i18n = "download.mp3";
+    button.textContent = t("download.mp3");
+  }
 });
 
 els.downloadMidi.addEventListener("click", () => {

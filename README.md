@@ -16,12 +16,12 @@ An AI model reads the notes, your browser does the rest. Three songs are free, n
 
 ## Features
 
-- 📷 **Photo or scan in, melody out.** Take a picture with your phone or upload an image (JPG, PNG). A MusicXML file works too.
+- 📷 **Photo or scan in, melody out.** Take a picture with your phone or upload up to four images or a PDF of up to four pages. Each successfully read page uses one reading. A MusicXML file works too.
 - 🎹 **Made for singing.** Tempo slider, count-in, *starting note* button, loop a range of measures. Pick the sound: piano, flute, guitar, violin or organ.
 - 🎚️ **Fits your voice.** Transpose by semitones or pick a voice type (bass, tenor, alto, soprano, child) and the melody moves into a comfortable range.
-- 👀 **See what was read.** The recognized score is shown with a cursor that follows the music, so mistakes are easy to spot.
+- 👀 **See what was read.** The recognized score is shown with a cursor that follows the music, so mistakes are easy to spot. Edit pitches, note lengths and the time signature, insert or delete notes, or undo a change.
 - 🗂️ **Your songs, remembered.** Every recognized song is saved in your browser with its tempo, key and other settings. Open it again from *My songs* without taking a new photo. Songs stay on this device only; clearing the site data removes them, and Safari on iPhone may clear them after a week without a visit unless the page is added to the Home Screen.
-- 💾 **Take it with you.** Download the melody as MIDI (in your chosen key and tempo) or the score as MusicXML.
+- 💾 **Take it with you.** Download the melody as MP3 (selected measures with optional repeats, up to 10 minutes) or MIDI (in your chosen key and tempo) or the score as MusicXML.
 - 🔒 **Careful with your data.** The photo goes to the AI model only after you click, and the server never stores it; your browser keeps a small thumbnail with the saved song ([privacy](https://zahrajnoty.cz/privacy.html)). No account. Visits, successful readings, playbacks and clicks on "I want more" are counted with [GoatCounter](https://www.goatcounter.com/), without cookies.
 - 🌍 Czech and English interface, light and dark mode, works on phones.
 
@@ -35,7 +35,7 @@ photo ──► Cloudflare Worker (limits, robot check) ──► AI model via O
                          Tone.js (instrument samples) ◄── melody line (ties merged)
 ```
 
-1. **Reading** – the browser sends the photo and enlarged strips of it to a small Cloudflare Worker ([`worker/`](worker/README.md)). The Worker keeps the API key, checks that the visitor is not a robot, counts the free songs and asks an AI model for the melody.
+1. **Reading** – PDF.js renders PDF pages locally. For each page the browser sends the image and enlarged strips of it to a small Cloudflare Worker ([`worker/`](worker/README.md)). The Worker keeps the API key, checks that the visitor is not a robot, counts the free songs and asks an AI model for the melody.
 2. **Melody** – the answer becomes MusicXML with a single singable line. An uploaded MusicXML file is reduced to the first part, its first voice and the top note of every chord, with tied notes merged.
 3. **Playback** – [Tone.js](https://tonejs.github.io/) plays the line with recorded samples of a piano, flute, guitar, violin or organ (each loaded only when picked), and [OpenSheetMusicDisplay](https://opensheetmusicdisplay.org/) draws the score.
 
