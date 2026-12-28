@@ -1,4 +1,4 @@
-import { commonChords, detectKey, suggestChords, transposeChord, type ChordMap } from "./chords";
+import { commonChords, melodyKey, suggestChords, transposeChord, type ChordMap } from "./chords";
 import { t } from "./i18n";
 import type { Melody } from "./melody";
 import { drawQr, shareUrl, type SharedSong } from "./share";
@@ -125,7 +125,7 @@ export function setupSongTools(save: () => void, restart: () => void, song: () =
   };
 
   function suggest(m: Melody) {
-    const key = detectKey(m.notes);
+    const key = melodyKey(m);
     automatic = suggestChords(m, key);
     choices = commonChords(key);
     renderChords();

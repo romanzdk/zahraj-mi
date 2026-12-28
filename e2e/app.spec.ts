@@ -436,3 +436,67 @@ test("rejects malformed links and exports piano accompaniment behind a flute", a
   await piano;
   expect((await download).suggestedFilename()).toMatch(/\.mp3$/);
 });
+
+test("linked manifest installs the app with both icon sizes", async ({ page }) => {
+  await page.goto("./");
+  const href = await page.locator('link[rel="manifest"]').evaluate(node => (node as HTMLLinkElement).href);
+  expect(href).toBe(new URL("manifest.webmanifest", page.url()).href);
+  const manifest = await (await page.request.get(href)).json();
+  expect(manifest).toMatchObject({ name: "Zahraj mi", start_url: "./", scope: "./", display: "standalone" });
+  for (const size of [192, 512]) {
+    const src = `./icon-${size}.png`;
+    expect(manifest.icons).toContainEqual({ src, sizes: `${size}x${size}`, type: "image/png", purpose: "any maskable" });
+    const png = await (await page.request.get(new URL(src, href).href)).body();
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([size, size]);
+  }
+});
+
+test("folk songs open offline with score, lyrics and piano without AI", async ({ page, context, browserName }) => {
+  const calls: string[] = [];
+  context.on("request", r => { if (r.url().includes("/api/")) calls.push(r.url()); });
+  await page.goto("./");
+  await page.locator("[data-lang=cs]").click();
+  await expect(page.locator("#folk-songs button")).toHaveCount(8);
+  if (browserName === "chromium") {
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.register("./sw.js");
+      await navigator.serviceWorker.ready;
+    });
+    await context.setOffline(true);
+    await page.reload();
+    await expect(page.locator("#offline")).toBeVisible();
+  }
+  await page.locator('[data-song="skakal-pes"]').click();
+  await expect(page.locator("#score svg").first()).toBeVisible();
+  await expect(page.locator("#lyrics")).toHaveValue(/Skákal pes přes oves/);
+  await expect(page.locator("#tempo")).toHaveValue("100");
+  await page.locator("#play-button").click();
+  await expect(page.locator("#play-button")).toHaveText("Zastavit");
+  await page.locator("#play-button").click();
+  expect(calls).toEqual([]);
+  await context.setOffline(false);
+  await expect(page.locator("#offline")).toBeHidden();
+});
+
+test("home screen action offers Safari instructions or a single native prompt", async ({ page, browserName }) => {
+  await page.goto("./");
+  await page.locator("[data-lang=en]").click();
+  const button = page.locator("#install");
+  if (browserName === "webkit") {
+    await button.click();
+    await expect(page.locator("#install-hint")).toContainText("Share");
+    await button.click();
+    await expect(page.locator("#install-hint")).toBeHidden();
+  } else {
+    await expect(button).toBeHidden();
+    await page.evaluate(() => {
+      const event = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), {
+        prompt: () => { document.body.dataset.prompt = "shown"; },
+      });
+      window.dispatchEvent(event);
+    });
+    await button.click();
+    await expect(page.locator("body")).toHaveAttribute("data-prompt", "shown");
+    await expect(button).toBeHidden();
+  }
+});

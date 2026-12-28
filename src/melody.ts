@@ -10,6 +10,7 @@ export interface MelodyNote {
 
 export interface Melody {
   title: string;
+  majorFifths?: number;
   notes: MelodyNote[];
   /** Quarter notes per minute. */
   tempo: number;
@@ -92,6 +93,7 @@ export function parseMusicXml(xml: string): Melody {
   let beatsPerMeasure = 4;
   let beatType = 4;
   let timeSeen = false;
+  let majorFifths: number | undefined;
   let melodyVoice: string | null = null;
   let measureStart = 0;
   const measureStarts: number[] = [];
@@ -109,6 +111,11 @@ export function parseMusicXml(xml: string): Melody {
       switch (el.localName) {
         case "attributes": {
           divisions = num(child(el, "divisions"), divisions) || 1;
+          const key = child(el, "key");
+          if (mIndex === 0 && key && child(key, "mode")?.textContent?.trim() === "major") {
+            const fifths = num(child(key, "fifths"), NaN);
+            if (Number.isInteger(fifths) && Math.abs(fifths) <= 7) majorFifths = fifths;
+          }
           const time = child(el, "time");
           if (time && !timeSeen) {
             beatsPerMeasure = num(child(time, "beats"), 4);
@@ -178,6 +185,7 @@ export function parseMusicXml(xml: string): Melody {
 
   return {
     title,
+    majorFifths,
     notes: toMelodyLine(raw),
     tempo: tempo ?? DEFAULT_TEMPO,
     beatsPerMeasure,

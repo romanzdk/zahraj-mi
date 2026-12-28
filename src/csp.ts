@@ -27,6 +27,7 @@ export function buildCsp(aiApiUrl?: string): string {
     "script-src 'self' https://gc.zgo.at https://challenges.cloudflare.com",
     "frame-src https://challenges.cloudflare.com",
     "worker-src 'self' blob:",
+    "manifest-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' blob: data: https://zahrajmi.goatcounter.com",
     `connect-src ${connectSources.join(" ")}`,
