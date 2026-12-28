@@ -55,7 +55,7 @@ function env(codes: Record<string, string> = { "abc123": "Jana" }, limit = "2", 
     FREE_LIMIT: "3",
     IP_DAILY_LIMIT: "10",
     TOTAL_DAILY_LIMIT: "30",
-    TOTAL_MONTHLY_LIMIT: "330",
+    TOTAL_MONTHLY_LIMIT: "125",
     KV: {
       get: async (k: string) => store.get(k) ?? null,
       put: async (k: string, v: string) => void store.set(k, v),

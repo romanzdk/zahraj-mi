@@ -15,11 +15,11 @@ browser ──(photo + robot check, or invite code)──► Worker ──► Op
   clearing the site data gives new songs; that is why there are also the limits below.
 - **Invited people** have a code, no robot check and `DAILY_LIMIT` readings (20) a day.
 - **Cost control:** `IP_DAILY_LIMIT` readings (10) a day from one address without a code, and for everybody together,
-  invited people included, `TOTAL_DAILY_LIMIT` (30) a day and `TOTAL_MONTHLY_LIMIT` (330) a month, about 10 USD. Counted atomically in Durable
+  invited people included, `TOTAL_DAILY_LIMIT` (30) a day and `TOTAL_MONTHLY_LIMIT` (125) a month, about 10 USD. Counted atomically in Durable
   Objects, so parallel requests cannot slip past. **Set a monthly limit of 10 USD on the OpenRouter key too**; it is the
   hard stop. A failed reading (or one the visitor left, when Cloudflare reports it) is given back to the person,
   but stays in the count of the address and in the total.
-- **Model:** `MODEL` and `REASONING_EFFORT` in wrangler.toml, `openai/gpt-6.2-sol` with low effort: about $0.03 and 13–24 s per photo.
+- **Model:** `MODEL` and `REASONING_EFFORT` in wrangler.toml, `openai/gpt-6.2-sol` with low effort: $0.03 for a small image, $0.06 measured for a 9 Mpx photo; 12–24 s.
 - **What is sent:** the whole photo plus overlapping strips of it, enlarged. The model reads small noteheads
   much better from the enlarged strips.
 - **Privacy:** OpenRouter is called with `provider.zdr = true` and `data_collection = "deny"`. The Worker never stores

@@ -16,8 +16,9 @@ FREE_LIMIT = "3"
 DAILY_LIMIT = "20"
 IP_DAILY_LIMIT = "10"
 TOTAL_DAILY_LIMIT = "30"
-# About 10 USD at 0.03 USD per photo. The hard stop is the monthly limit set on the OpenRouter key.
-TOTAL_MONTHLY_LIMIT = "330"
+# About 10 USD at an estimated 0.08 USD for a 12 Mpx phone photo (measured: 0.03 small image, 0.06 for 9 Mpx).
+# The hard stop is the monthly limit set on the OpenRouter key.
+TOTAL_MONTHLY_LIMIT = "125"
 
 # Invite codes ("code:<code>" -> name).
 # Create once: npx wrangler kv namespace create zahraj-mi-ai, then put its id here.
