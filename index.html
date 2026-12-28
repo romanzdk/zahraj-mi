@@ -140,11 +140,11 @@
         </div>
         <div id="turnstile"></div>
         <p class="firsttime muted"><span data-i18n="ai.notice"></span> <a href="privacy.html" data-i18n="ai.privacy"></a></p>
-        <p class="firsttime" id="ai-remaining" hidden></p>
-        <div id="more" class="more" hidden>
+        <p class="firsttime" id="ai-remaining" tabindex="-1" hidden></p>
+        <div id="more" class="more" tabindex="-1" role="group" aria-labelledby="more-text" hidden>
           <p id="more-text" data-i18n="more.offer"></p>
           <button type="button" class="btn primary" id="more-button" data-i18n="more.button"></button>
-          <p id="more-thanks" role="status"></p>
+          <p id="more-thanks" role="status" tabindex="-1"></p>
         </div>
         <div class="ai" id="ai-box">
           <details id="ai-invite">
@@ -153,7 +153,7 @@
               <input id="ai-code" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" data-i18n-label="ai.codeLabel" />
               <button type="submit" class="btn small" data-i18n="ai.use"></button>
             </form>
-            <p class="muted" id="ai-form-error" role="status" hidden></p>
+            <p class="muted" id="ai-form-error" role="status"></p>
           </details>
           <button type="button" class="link" id="ai-logout" data-i18n="ai.logout" hidden></button>
         </div>

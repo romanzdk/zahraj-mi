@@ -70,6 +70,11 @@ async function pickPhoto(page: Page): Promise<void> {
   await page.locator("#file-input").setInputFiles("public/demo/oda-na-radost.png");
 }
 
+async function pickAnotherPhoto(page: Page): Promise<void> {
+  await page.locator("#reset-button").click();
+  await pickPhoto(page);
+}
+
 async function openCzech(page: Page, path = "./"): Promise<void> {
   await page.goto(path);
   await page.locator("[data-lang=cs]").click();
@@ -99,6 +104,9 @@ test("a newcomer reads a photo without signing up", async ({ page }) => {
   await expect(page.locator("#turnstile")).toHaveAttribute("data-sitekey", "site-key");
   await page.screenshot({ path: "test-results/screenshots/ai.png", fullPage: true });
 
+  await expect(page.locator("#recognize-button"), "one more tap must not cost another song").toBeHidden();
+  await expect(page.locator("#ai-remaining")).toBeFocused();
+  await pickAnotherPhoto(page);
   await page.locator("#recognize-button").click();
   await expect(page.locator("#ai-remaining")).toHaveText("Zdarma ti zbývá 1 z 3 písniček.");
   const visitor = await page.evaluate(() => localStorage.getItem("visitorId"));
@@ -131,6 +139,7 @@ test("after three songs it offers the pack and counts the interest once", async 
   await page.locator("#more-button").click();
   await expect(page.locator("#more-thanks")).toContainText("Koupit balíček zatím nejde");
   await expect(page.locator("#more-button")).toBeHidden();
+  await expect(page.locator("#more-thanks")).toBeFocused();
   expect(await page.evaluate(() => (window as unknown as { seenEvents: string[] }).seenEvents)).toEqual(["rozpoznano", "chci-dalsi"]);
   await page.screenshot({ path: "test-results/screenshots/more.png", fullPage: true });
 });
@@ -146,6 +155,7 @@ test("the demo and MusicXML work with no free songs left", async ({ page }) => {
 
 for (const [reply, text] of [
   [fail(422, "no_notes"), "žádné noty"],
+  [fail(422, "too_long"), "moc not"],
   [fail(502, "model_failed"), "Čtení se nepovedlo"],
   [fail(503, "busy"), "Na čtení not je teď plno"],
   [fail(429, "ip_limit"), "Z tvého připojení"],
@@ -204,6 +214,7 @@ test("on a phone the progress, the songs left and the offer are on the screen", 
   await expect(page.locator("#status-text")).toContainText("Zkontroluj noty");
   await expect(page.locator("#ai-remaining")).toBeInViewport({ ratio: 0.95 });
   await expect(page.locator("#play-button")).toBeInViewport({ ratio: 0.95 });
+  await pickAnotherPhoto(page);
   await page.locator("#recognize-button").click();
   await expect(page.locator("#more")).toBeInViewport({ ratio: 0.95 });
   await expect(page.locator("#status-text")).toBeInViewport({ ratio: 0.95 });
@@ -265,6 +276,9 @@ test("reading works when the browser blocks storage", async ({ page }) => {
   await pickPhoto(page);
   await page.locator("#recognize-button").click();
   await expect(page.locator("#ai-remaining")).toHaveText("Zdarma ti zbývá 2 z 3 písniček.");
+  await expect(page.locator("#recognize-button"), "one more tap must not cost another song").toBeHidden();
+  await expect(page.locator("#ai-remaining")).toBeFocused();
+  await pickAnotherPhoto(page);
   await page.locator("#recognize-button").click();
   await expect(page.locator("#ai-remaining")).toHaveText("Zdarma ti zbývá 1 z 3 písniček.");
   expect(new Set(seen.reads.map((r) => r.headers()["x-visitor"])).size).toBe(1);
@@ -300,6 +314,60 @@ test("an invite with nothing left today is told so, not offered the pack", async
   await page.locator("#recognize-button").click();
   await expect(page.locator("#status.error")).toContainText("Zkus to zítra");
   await expect(page.locator("#more")).toBeHidden();
+});
+
+test("an invite link survives a server that is down", async ({ page }) => {
+  await page.route("https://ai.invalid/api/me", (route) => route.abort());
+  await openCzech(page, "./?kod=test-code-123");
+  await expect(page.locator("#status.error")).toContainText("neodpovídá");
+  await page.unroute("https://ai.invalid/api/me");
+  await mockWorker(page, { json: { name: "Jana", remaining: 5 } });
+  await page.goto("./");
+  await expect(page.locator("#ai-remaining")).toContainText("Jana");
+});
+
+test("a bad invite link does not replace the invite that works", async ({ page }) => {
+  await page.route("https://ai.invalid/api/me", (route) => {
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    const good = route.request().headers()["authorization"] === "Bearer good-code-1";
+    return route.fulfill({ ...(good ? { json: { name: "Jana", remaining: 5 } } : fail(401, "invalid_code")), headers: cors });
+  });
+  await openCzech(page, "./?kod=good-code-1");
+  await expect(page.locator("#ai-remaining")).toContainText("Jana");
+  await page.goto("./?kod=bad-code-22");
+  await expect(page.locator("#status.error")).toContainText("Tenhle kód neplatí");
+  await expect(page.locator("#ai-remaining")).toContainText("Jana");
+  expect(await page.evaluate(() => localStorage.getItem("aiCode"))).toBe("good-code-1");
+});
+
+test("a paid reading is saved even when the notes cannot be drawn", async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = DOMParser.prototype.parseFromString;
+    let parsed = 0;
+    // The app parses the melody first, the score drawing second.
+    DOMParser.prototype.parseFromString = function (text, type) {
+      if (text.includes("<score-partwise") && ++parsed > 1) throw new Error("cannot draw");
+      return original.call(this, text, type);
+    };
+  });
+  await mockTurnstile(page);
+  await mockWorker(page, free(3), [read(2)]);
+  await openCzech(page);
+  await pickPhoto(page);
+  await page.locator("#recognize-button").click();
+  await expect(page.locator("#status.error")).toContainText("nakreslit");
+  await expect(page.locator("#library-list li")).toHaveCount(1);
+  await expect(page.locator("#play-button")).toBeVisible();
+});
+
+test("the robot check fits a narrow phone", async ({ page }) => {
+  await mockTurnstile(page, `el.dataset.size = o.size; o.callback("token")`);
+  await mockWorker(page, free(3), [read(2)]);
+  await page.setViewportSize({ width: 340, height: 700 });
+  await openCzech(page);
+  await pickPhoto(page);
+  await page.locator("#recognize-button").click();
+  await expect(page.locator("#turnstile")).toHaveAttribute("data-size", "compact");
 });
 
 test("a wrong code is refused", async ({ page }) => {

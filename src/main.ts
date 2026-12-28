@@ -112,7 +112,7 @@ function setBusy(busy: boolean): void {
   renderStatus();
 }
 
-const scrollTo = (el: HTMLElement, block: ScrollLogicalPosition = "start") => el.scrollIntoView({ behavior: "smooth", block });
+const scrollTo = (el: HTMLElement, block: ScrollLogicalPosition = "start") => el.scrollIntoView({ block });
 
 /** The demo is only shown: its notes come from a file, so there is nothing to read. */
 function showImage(file: Blob, demo = false): void {
@@ -181,12 +181,12 @@ function useCode(code: string | null, access: AiAccess | null = null): void {
 }
 
 async function activateAi(code: string): Promise<void> {
-  els.aiFormError.hidden = true;
+  els.aiFormError.textContent = "";
   try {
     useCode(code, await checkAccess(code));
+    els.aiRemaining.focus();
   } catch (err) {
     els.aiFormError.textContent = t(err instanceof AiError && err.code === "invalid_code" ? "ai.invalid" : "ai.offline");
-    els.aiFormError.hidden = false;
   }
 }
 
@@ -196,6 +196,7 @@ const AI_ERRORS: Partial<Record<string, Key>> = {
   busy: "ai.busy",
   robot_check: "ai.robotCheck",
   no_notes: "status.noNotes",
+  too_long: "ai.tooLong",
   bad_image: "ai.badImage",
   invalid_code: "ai.invalid",
   offline: "ai.offline",
@@ -220,12 +221,19 @@ async function readNotes(): Promise<void> {
       return token;
     });
     state.access = { ...access, remaining };
-    await loadMusicXml(musicXml);
+    // The song is paid for: save it before drawing, which can fail.
+    openMelody(musicXml);
     countEvent("rozpoznano");
-    setBusy(false);
     setStatus("status.done");
     remember(musicXml, image);
+    // Another tap would read the same photo again and cost another song.
+    state.image = null;
     done = true;
+    await scoreView.show(musicXml).catch((err: unknown) => {
+      setStatus("status.notDrawn", {}, true, `${String(err)}\n${diagnostics()}`);
+      console.error(err);
+    });
+    setBusy(false);
   } catch (err) {
     setBusy(false);
     const reason = err instanceof AiError ? err.code : "";
@@ -242,11 +250,19 @@ async function readNotes(): Promise<void> {
   }
   renderAi();
   // Above the player, so that the songs left (or the offer) and the player are both on the screen.
-  if (done) scrollTo(els.more.hidden ? els.aiRemaining : els.more);
-  else scrollTo(els.more.hidden ? els.status : els.more, "nearest");
+  const target = els.more.hidden ? (done ? els.aiRemaining : els.status) : els.more;
+  scrollTo(target, done ? "start" : "nearest");
+  // The button that had the focus is gone.
+  if (els.recognizeButton.hidden) target.focus({ preventScroll: true });
 }
 
 async function loadMusicXml(xml: string, demo = false): Promise<void> {
+  openMelody(xml, demo);
+  await scoreView.show(xml);
+}
+
+/** Everything but the drawn score. */
+function openMelody(xml: string, demo = false): void {
   const melody = parseMusicXml(xml);
   if (melody.notes.length === 0) throw new AiError("no_notes", "no notes");
   player.reset();
@@ -264,7 +280,6 @@ async function loadMusicXml(xml: string, demo = false): Promise<void> {
   els.toMeasure.value = String(melody.measureCount);
   els.playerCard.hidden = false;
   renderPlayer();
-  await scoreView.show(xml);
 }
 
 function renderPlayer(): void {
@@ -593,6 +608,7 @@ els.moreButton.addEventListener("click", () => {
   wantsMore = true;
   store(() => localStorage.setItem(MORE_KEY, "1"));
   renderAi();
+  els.moreThanks.focus();
 });
 els.aiForm.addEventListener("submit", (e) => {
   e.preventDefault();
@@ -601,6 +617,7 @@ els.aiForm.addEventListener("submit", (e) => {
 });
 els.aiLogout.addEventListener("click", () => {
   useCode(null);
+  els.aiInvite.querySelector("summary")?.focus();
   if (state.image) refreshAccess();
 });
 els.copyLog.addEventListener("click", () => {
@@ -724,21 +741,28 @@ $("library-ios").hidden = !isIos;
 
 applyTranslations();
 renderLanguage(getLang());
+const savedCode = storedCode();
 const urlCode = codeFromUrl();
-state.code = urlCode ?? storedCode();
+// Saved at once: the address no longer has it, and the server may be down or init.js may reload the page.
+if (urlCode) storeCode(urlCode);
+state.code = urlCode ?? savedCode;
 renderAi();
 if (state.code) {
-  loadAccess()
-    .then(() => {
-      if (urlCode) storeCode(urlCode);
-    })
-    .catch((err: unknown) => {
-      if (!(err instanceof AiError) || err.code !== "invalid_code") return;
-      useCode(null);
-      els.aiInvite.open = true;
-      els.aiFormError.textContent = t("ai.invalid");
-      els.aiFormError.hidden = false;
-    });
+  loadAccess().catch((err: unknown) => {
+    if (!(err instanceof AiError) || err.code !== "invalid_code") {
+      if (urlCode) setStatus("ai.offline", {}, true);
+      return;
+    }
+    if (urlCode && savedCode && savedCode !== urlCode) {
+      setStatus("ai.invalid", {}, true);
+      useCode(savedCode);
+      refreshAccess();
+      return;
+    }
+    useCode(null);
+    els.aiInvite.open = true;
+    els.aiFormError.textContent = t("ai.invalid");
+  });
 } else if (isKnownVisitor()) {
   refreshAccess();
 }

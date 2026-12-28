@@ -1,6 +1,6 @@
 import { DurableObject, waitUntil } from "cloudflare:workers";
 import { NoNotesError } from "./melody.ts";
-import { BudgetError, recognizeWithModel } from "./openrouter.ts";
+import { BudgetError, recognizeWithModel, TooLongError, type Spent } from "./openrouter.ts";
 
 export interface Env {
   OPENROUTER_API_KEY: string;
@@ -23,7 +23,10 @@ export interface Env {
 
 const MAX_IMAGE_CHARS = 8 * 1024 * 1024;
 const MAX_TOTAL_CHARS = 24 * 1024 * 1024;
-const MAX_CROPS = 12;
+/** The images and the little JSON around them. */
+const MAX_BODY_BYTES = MAX_TOTAL_CHARS + 64 * 1024;
+/** As many as the page sends (see src/crops.ts). */
+const MAX_CROPS = 6;
 const DATA_URL = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 
 /** The page and its enlarged parts, or null when the request is not usable. */
@@ -80,7 +83,8 @@ export class DailyUsage extends DurableObject {
   /** Counts one reading, or returns false when the limit is used up. The count is deleted `keepDays` after the last one. */
   take(limit: number, period: string, keepDays: number): boolean {
     const used = this.used(period);
-    if (used >= limit) return false;
+    // Written so that a limit that is not a number (a typo in the settings) lets nobody through.
+    if (!(used < limit)) return false;
     this.ctx.storage.kv.put("usage", { period, used: used + 1 });
     void this.ctx.storage.setAlarm(Date.now() + keepDays * DAY_MS);
     return true;
@@ -160,7 +164,11 @@ async function takeAll(env: Env, counters: Counter[]): Promise<Counter | null> {
 }
 
 async function isHuman(env: Env, token: unknown, ip: string | null): Promise<boolean> {
-  if (!env.TURNSTILE_SECRET_KEY || typeof token !== "string" || !token) return false;
+  if (!env.TURNSTILE_SECRET_KEY) {
+    console.log(JSON.stringify({ turnstile: "TURNSTILE_SECRET_KEY is not set" }));
+    return false;
+  }
+  if (typeof token !== "string" || !token) return false;
   try {
     const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
       method: "POST",
@@ -168,7 +176,9 @@ async function isHuman(env: Env, token: unknown, ip: string | null): Promise<boo
       body: JSON.stringify({ secret: env.TURNSTILE_SECRET_KEY, response: token, ...(ip ? { remoteip: ip } : {}) }),
       signal: AbortSignal.timeout(10_000),
     });
-    return ((await res.json()) as { success?: boolean }).success === true;
+    const answer = (await res.json()) as { success?: boolean; "error-codes"?: string[] };
+    if (answer.success !== true) console.log(JSON.stringify({ turnstile: answer["error-codes"] ?? "refused" }));
+    return answer.success === true;
   } catch (err) {
     console.log(JSON.stringify({ turnstile: String(err) }));
     return false;
@@ -199,6 +209,9 @@ export default {
     if (request.method === "POST" && path === "/api/recognize") {
       if (!person) return json({ error: "bad_visitor" }, 400);
       if ((await remaining(env, person)) <= 0) return json({ error: person.error }, person.status);
+      // Checked before the body is read, because a huge one could use up the memory shared with other readings.
+      const size = Number(request.headers.get("Content-Length"));
+      if (!(size > 0 && size <= MAX_BODY_BYTES)) return json({ error: "bad_image" }, 413);
       const body = (await request.json().catch(() => null)) as { turnstile?: unknown } | null;
       const images = readImages(body);
       if (!images) return json({ error: "bad_image" }, 400);
@@ -219,6 +232,13 @@ export default {
       };
       // A phone that locks or loses signal ends the request, and the code after the model call may never run.
       request.signal.addEventListener("abort", () => waitUntil(giveBack()));
+      if (request.signal.aborted) {
+        await giveBack();
+        return json({ error: "left" }, 499);
+      }
+      let spent: Spent | null = null;
+      const log = (outcome: object) =>
+        console.log(JSON.stringify({ who, model: env.MODEL, crops: images.crops.length, cost: spent?.costUsd, tokens: spent?.outputTokens, seconds: spent?.seconds, ...outcome }));
       try {
         const result = await recognizeWithModel(
           env.OPENROUTER_API_KEY,
@@ -227,16 +247,18 @@ export default {
           images.crops,
           "https://romanzdk.github.io/zahraj-mi/",
           env.REASONING_EFFORT,
+          (s) => (spent = s),
         );
         settled = true;
-        console.log(JSON.stringify({ who, model: result.model, crops: images.crops.length, cost: result.costUsd, tokens: result.outputTokens, seconds: result.seconds }));
+        log({});
         return json({ ...result, remaining: await remaining(env, person) });
       } catch (err) {
         await giveBack();
-        console.log(JSON.stringify({ who, error: String(err) }));
+        log({ error: String(err) });
         if (err instanceof BudgetError) return json({ error: "busy" }, 503);
         if (err instanceof NoNotesError) return json({ error: "no_notes" }, 422);
-        return json({ error: "model_failed", message: err instanceof Error ? err.message : String(err) }, 502);
+        if (err instanceof TooLongError) return json({ error: "too_long" }, 422);
+        return json({ error: "model_failed" }, 502);
       }
     }
 

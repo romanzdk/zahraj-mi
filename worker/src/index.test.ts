@@ -65,7 +65,12 @@ function env(codes: Record<string, string> = { "abc123": "Jana" }, limit = "2", 
   };
 }
 
-const req = (path: string, init: RequestInit = {}) => new Request(`https://w.example${path}`, init);
+/** Browsers always send the size of the body; `new Request` alone does not. */
+const req = (path: string, init: RequestInit = {}) => {
+  const headers = new Headers(init.headers);
+  if (typeof init.body === "string" && !headers.has("Content-Length")) headers.set("Content-Length", String(init.body.length));
+  return new Request(`https://w.example${path}`, { ...init, headers });
+};
 
 describe("access", () => {
   it("reads only well-formed bearer codes", () => {
@@ -140,8 +145,8 @@ describe("daily limit under parallel requests", () => {
       req("/api/recognize", { method: "POST", headers: { Authorization: "Bearer abc123" }, body: JSON.stringify({ image: "data:image/jpeg;base64,AAAA" }) }),
       env(),
     );
-    expect(res.status).toBe(502);
-    expect(((await res.json()) as { message: string }).message).toMatch(/too long/);
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({ error: "too_long" });
   });
 });
 
@@ -217,6 +222,50 @@ describe("reading without an invite", () => {
     expect(await read(env())).toEqual({ status: 503, body: { error: "busy" } });
   });
 
+  it("answers a failed model call without its message, but logs it with the cost", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    stubServices(() => Response.json({ error: { message: "No auth credentials for org_123" } }, { status: 401 }));
+    expect(await read(env())).toEqual({ status: 502, body: { error: "model_failed" } });
+    stubServices(() => Response.json({ choices: [{ message: { content: "sorry" } }], usage: { cost: 0.07, completion_tokens: 9 } }));
+    expect(await read(env())).toEqual({ status: 502, body: { error: "model_failed" } });
+    const lines = log.mock.calls.map(([line]) => JSON.parse(String(line)));
+    log.mockRestore();
+    expect(lines[0].error).toContain("org_123");
+    expect(lines[1]).toMatchObject({ who: "visitor", cost: 0.07, tokens: 9, error: expect.stringContaining("not JSON") });
+  });
+
+  it("logs why the robot check failed", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    stubServices();
+    await read(env({}, "2", { TURNSTILE_SECRET_KEY: "" }));
+    vi.stubGlobal("fetch", async () => Response.json({ success: false, "error-codes": ["invalid-input-secret"] }));
+    await read(env());
+    const lines = log.mock.calls.map(([line]) => String(line));
+    log.mockRestore();
+    expect(lines[0]).toContain("TURNSTILE_SECRET_KEY");
+    expect(lines[1]).toContain("invalid-input-secret");
+  });
+
+  it.each([["too big", String(60 * 1024 * 1024)], ["of unknown size", ""]])("refuses a body %s before reading it", async (_name, size) => {
+    const { siteverify } = stubServices();
+    const res = await worker.fetch(
+      req("/api/recognize", {
+        method: "POST",
+        headers: { "X-Visitor": ANNA, "Content-Length": size },
+        body: JSON.stringify({ image: "data:image/jpeg;base64,AAAA", turnstile: "human" }),
+      }),
+      env(),
+    );
+    expect(res.status).toBe(413);
+    expect(siteverify).not.toHaveBeenCalled();
+  });
+
+  it("reads nothing when a limit is not a number", async () => {
+    const { openRouter } = stubServices();
+    expect((await read(env({}, "2", { TOTAL_DAILY_LIMIT: "30/day" }))).status).toBe(503);
+    expect(openRouter).not.toHaveBeenCalled();
+  });
+
   it("counts failed readings into the common limit, because they cost money too", async () => {
     stubServices(() => new Response("{}", { status: 500 }));
     const e = env({}, "2", { TOTAL_DAILY_LIMIT: "2" });
@@ -280,7 +329,7 @@ describe("reading without an invite", () => {
     await read(env());
     const sent = JSON.parse(String(openRouter.mock.calls[0][0].body));
     expect(sent.reasoning).toEqual({ effort: "low" });
-    expect(sent.provider).toMatchObject({ zdr: true, data_collection: "deny" });
+    expect(sent.provider).toMatchObject({ zdr: true, data_collection: "deny", only: ["openai", "azure"] });
   });
 });
 
@@ -321,7 +370,7 @@ describe("readImages", () => {
   });
   it("refuses non-images, too many parts and script in the data", () => {
     expect(readImages({ image: "data:text/html;base64,AAAA" })).toBeNull();
-    expect(readImages({ image: jpeg, crops: Array(13).fill(jpeg) })).toBeNull();
+    expect(readImages({ image: jpeg, crops: Array(7).fill(jpeg) })).toBeNull();
     expect(readImages({ image: jpeg, crops: ["data:image/png;base64,AA<script>"] })).toBeNull();
   });
 });
@@ -376,5 +425,29 @@ describe("a visitor who leaves during the reading", () => {
     expect(await me.json()).toMatchObject({ remaining: 2 });
     expect(await usage("all:day").remaining(30, new Date().toISOString().slice(0, 10))).toBe(29);
     expect(waiting).toHaveLength(1);
+  });
+
+  it("is not read at all when they left during the robot check", async () => {
+    const leave = new AbortController();
+    const openRouter = vi.fn();
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (!url.includes("siteverify")) return openRouter();
+      leave.abort();
+      return Response.json({ success: true });
+    });
+    const e = env();
+    const visitor = { "X-Visitor": "11111111-2222-4333-8444-555555555555" };
+    await worker.fetch(
+      req("/api/recognize", {
+        method: "POST",
+        headers: visitor,
+        signal: leave.signal,
+        body: JSON.stringify({ image: "data:image/jpeg;base64,AAAA", turnstile: "t" }),
+      }),
+      e,
+    );
+    expect(openRouter).not.toHaveBeenCalled();
+    const me = await worker.fetch(req("/api/me", { headers: visitor }), e);
+    expect(await me.json()).toMatchObject({ remaining: 3 });
   });
 });

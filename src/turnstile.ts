@@ -6,6 +6,7 @@ interface Turnstile {
     options: {
       sitekey: string;
       appearance: "interaction-only";
+      size: "normal" | "compact";
       language: string;
       callback: (token: string) => void;
       "error-callback": (code: string) => boolean;
@@ -65,6 +66,8 @@ export async function humanToken(box: HTMLElement, siteKey: string, language: st
       id = turnstile.render(box, {
         sitekey: siteKey,
         appearance: "interaction-only",
+        // The normal box is 300 px wide.
+        size: box.clientWidth < 300 ? "compact" : "normal",
         language,
         callback: resolve,
         "error-callback": (code) => {

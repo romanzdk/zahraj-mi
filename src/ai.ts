@@ -92,8 +92,11 @@ export class AiError extends Error {
 async function call<T>(path: string, headers: Record<string, string>, init: RequestInit = {}): Promise<T> {
   if (!API) throw new AiError("offline", "VITE_AI_API_URL is not set");
   let res: Response;
+  // AbortSignal.timeout is missing on iOS 15, where older iPhones end.
+  const timeout = new AbortController();
+  window.setTimeout(() => timeout.abort(), TIMEOUT_MS);
   try {
-    res = await fetch(`${API}${path}`, { ...init, headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    res = await fetch(`${API}${path}`, { ...init, headers, signal: timeout.signal });
   } catch (err) {
     throw new AiError("offline", String(err));
   }

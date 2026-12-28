@@ -30,12 +30,12 @@ export class ScoreView {
   moveTo(quarter: number): void {
     const cursor = this.osmd?.cursor;
     if (!cursor) return;
-    if (!this.cursorVisible || quarter < this.lastQuarter) {
-      cursor.reset();
-      cursor.show();
-      this.cursorVisible = true;
-    }
     try {
+      if (!this.cursorVisible || quarter < this.lastQuarter) {
+        cursor.reset();
+        cursor.show();
+        this.cursorVisible = true;
+      }
       while (!cursor.Iterator.EndReached && cursor.Iterator.currentTimeStamp.RealValue * 4 < quarter - 1e-6) {
         cursor.next();
       }

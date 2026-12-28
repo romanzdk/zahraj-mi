@@ -493,6 +493,10 @@ select:focus-visible {
   margin-top: 8px;
 }
 
+#ai-form-error:empty {
+  margin: 0;
+}
+
 .ai-form input {
   flex: 1;
   min-height: 36px;

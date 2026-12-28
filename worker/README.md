@@ -14,8 +14,8 @@ browser ──(photo + robot check, or invite code)──► Worker ──► Op
 - **Everybody** gets `FREE_LIMIT` songs (3) per browser, without signing up. The browser makes up a random id, so
   clearing the site data gives new songs; that is why there are also the limits below.
 - **Invited people** have a code, no robot check and `DAILY_LIMIT` readings (20) a day.
-- **Cost control:** `IP_DAILY_LIMIT` readings (10) a day from one address without a code, and for everybody together
-  `TOTAL_DAILY_LIMIT` (30) a day and `TOTAL_MONTHLY_LIMIT` (330) a month, about 10 USD. Counted atomically in Durable
+- **Cost control:** `IP_DAILY_LIMIT` readings (10) a day from one address without a code, and for everybody together,
+  invited people included, `TOTAL_DAILY_LIMIT` (30) a day and `TOTAL_MONTHLY_LIMIT` (330) a month, about 10 USD. Counted atomically in Durable
   Objects, so parallel requests cannot slip past. **Set a monthly limit of 10 USD on the OpenRouter key too**; it is the
   hard stop. A failed reading (or one the visitor left, when Cloudflare reports it) is given back to the person,
   but stays in the count of the address and in the total.
@@ -42,8 +42,16 @@ Robot check: in the Cloudflare dashboard add a Turnstile widget (mode *Managed*)
 site key into `TURNSTILE_SITE_KEY` in wrangler.toml and its secret into `TURNSTILE_SECRET_KEY`. Without them only invited
 people can read.
 
+Two settings are also written in texts: `FREE_LIMIT` (3) in `src/i18n.ts`, `index.html` and `public/privacy.html`, and the
+maker of `MODEL` in `ai.notice`, `public/privacy.html` and `provider.only` in `src/openrouter.ts`. Change them together.
+
 Then set the repository variable `AI_API_URL` (Settings → Secrets and variables → Actions → Variables)
 to the Worker URL and re-run the CI on `main`. Without it the site cannot read photos.
+
+## Updating
+
+CI does not deploy the Worker, and a merge to `main` publishes the site at once. When a change touches both, run
+`npm run deploy` here first and merge after that: the Worker keeps serving the older page.
 
 ## Running locally
 

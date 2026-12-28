@@ -26,15 +26,22 @@ export const MAX_OUTPUT_TOKENS = 16000;
 /** Shorter than the page waits (see src/ai.ts), so a reading that hangs is still given back to the visitor. */
 const MODEL_TIMEOUT_MS = 100_000;
 
+/** The model ran out of its answer limit before the end of the song. */
+export class TooLongError extends Error {}
+
 /** The prepaid money or the key's monthly limit is used up. */
 export class BudgetError extends Error {}
 
-export interface RecognizeResult {
-  melody: AiMelody;
-  model: string;
+/** What the model's answer cost, also when it turns out to be useless. */
+export interface Spent {
   costUsd: number | null;
   outputTokens: number | null;
   seconds: number;
+}
+
+export interface RecognizeResult extends Spent {
+  melody: AiMelody;
+  model: string;
 }
 
 export function userContent(imageDataUrl: string, crops: readonly string[]): unknown[] {
@@ -59,6 +66,7 @@ export async function recognizeWithModel(
   crops: readonly string[],
   referer: string,
   effort?: string,
+  onAnswer?: (spent: Spent) => void,
 ): Promise<RecognizeResult> {
   const started = Date.now();
   const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
@@ -79,7 +87,8 @@ export async function recognizeWithModel(
       max_tokens: MAX_OUTPUT_TOKENS,
       ...(effort ? { reasoning: { effort } } : {}),
       response_format: { type: "json_schema", json_schema: { name: "melody", strict: true, schema: MELODY_SCHEMA } },
-      provider: { zdr: true, data_collection: "deny", require_parameters: true },
+      // public/privacy.html names these two; a model from elsewhere needs a change in both places.
+      provider: { only: ["openai", "azure"], zdr: true, data_collection: "deny", require_parameters: true },
       usage: { include: true },
     }),
   });
@@ -92,7 +101,13 @@ export async function recognizeWithModel(
     throw new BudgetError(`OpenRouter ${res.status}: ${body?.error?.message ?? ""}`);
   }
   if (!res.ok || !body) throw new Error(`OpenRouter ${res.status}: ${body?.error?.message ?? "no answer"}`);
-  if (body.choices?.[0]?.finish_reason === "length") throw new Error("the melody is too long to read in one go");
+  const spent: Spent = {
+    costUsd: typeof body.usage?.cost === "number" ? body.usage.cost : null,
+    outputTokens: body.usage?.completion_tokens ?? null,
+    seconds: Math.round((Date.now() - started) / 100) / 10,
+  };
+  onAnswer?.(spent);
+  if (body.choices?.[0]?.finish_reason === "length") throw new TooLongError("the melody is too long to read in one go");
   const content = body.choices?.[0]?.message?.content;
   if (!content) throw new Error("the model gave no answer");
   let parsed: unknown;
@@ -101,11 +116,5 @@ export async function recognizeWithModel(
   } catch {
     throw new Error("the model's answer is not JSON");
   }
-  return {
-    melody: validateMelody(parsed),
-    model,
-    costUsd: typeof body.usage?.cost === "number" ? body.usage.cost : null,
-    outputTokens: body.usage?.completion_tokens ?? null,
-    seconds: Math.round((Date.now() - started) / 100) / 10,
-  };
+  return { melody: validateMelody(parsed), model, ...spent };
 }
