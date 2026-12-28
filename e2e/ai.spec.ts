@@ -446,6 +446,26 @@ test("a bad invite link does not replace the invite that works", async ({ page }
   expect(await page.evaluate(() => localStorage.getItem("aiCode"))).toBe("good-code-1");
 });
 
+test("reading while a bad invite link is still being checked keeps the invite that works", async ({ page }) => {
+  await page.route("https://ai.invalid/api/me", async (route) => {
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    const good = route.request().headers()["authorization"] === "Bearer good-code-1";
+    if (!good) await new Promise((resolve) => setTimeout(resolve, 2000));
+    return route.fulfill({ ...(good ? { json: { name: "Jana", remaining: 5 } } : fail(401, "invalid_code")), headers: cors });
+  });
+  await openCzech(page, "./?kod=good-code-1");
+  await expect(page.locator("#ai-remaining")).toContainText("Jana");
+  let refused = 0;
+  page.on("response", (response) => (refused += Number(response.status() === 401)));
+  await page.goto("./?kod=bad-code-22");
+  await pickPhoto(page);
+  await page.locator("#recognize-button").click();
+  await expect.poll(() => refused).toBeGreaterThan(1);
+  await expect(page.locator("#status.error")).toContainText("Tenhle kód neplatí");
+  await expect(page.locator("#ai-remaining")).toContainText("Jana");
+  expect(await page.evaluate(() => localStorage.getItem("aiCode"))).toBe("good-code-1");
+});
+
 /** The app parses the melody first, the score drawing second. The demo has another title, so it is drawn. */
 const breakDrawing = () => {
   const original = DOMParser.prototype.parseFromString;

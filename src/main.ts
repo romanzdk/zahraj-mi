@@ -195,8 +195,10 @@ function useCode(code: string | null, access: AiAccess | null = null): void {
   renderAi();
 }
 
-/** The server does not know the code in use: back to the one that worked before an invite link, if any. */
-function rejectCode(): void {
+/** The server does not know this code: back to the one that worked before an invite link, if any. */
+function rejectCode(rejected: string | null): void {
+  // Two requests can report the same bad code; the second must not drop the good one.
+  if (state.code !== rejected) return;
   const before = storedCode();
   useCode(before === state.code ? null : before);
 }
@@ -273,7 +275,7 @@ async function readNotes(): Promise<void> {
       const details = `${String(err)}\n${diagnostics()}`;
       setStatus(AI_ERRORS[reason] ?? "ai.error", {}, true, details);
       console.error(err);
-      if (reason === "invalid_code") rejectCode();
+      if (reason === "invalid_code") rejectCode(code);
       // After a lost connection the server may not have given the song back yet.
       if (reason !== "offline") refreshAccess();
     }
@@ -774,12 +776,14 @@ const unconfirmed = linkCode ?? newCode();
 state.code = unconfirmed ?? storedCode();
 renderAi();
 if (state.code) {
+  const code = state.code;
   loadAccess().catch((err: unknown) => {
     if (!(err instanceof AiError) || err.code !== "invalid_code") {
       if (unconfirmed) setStatus("ai.offline", {}, true);
       return;
     }
-    rejectCode();
+    if (state.code !== code) return;
+    rejectCode(code);
     if (state.code) {
       setStatus("ai.invalid", {}, true);
       refreshAccess();
