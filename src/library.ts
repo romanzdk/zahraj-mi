@@ -1,3 +1,5 @@
+import type { ChordMap } from "./chords";
+
 export interface SongSettings {
   tempo: number;
   transpose: number;
@@ -7,6 +9,7 @@ export interface SongSettings {
   to: number;
   countIn: boolean;
   loop: boolean;
+  accompaniment?: boolean;
   repeats?: boolean;
 }
 
@@ -17,6 +20,8 @@ export interface Song {
   xml: string;
   /** Small JPEG data URL of the photo; null for MusicXML uploads. */
   thumb: string | null;
+  lyrics?: string;
+  chords?: ChordMap;
   settings: SongSettings | null;
 }
 

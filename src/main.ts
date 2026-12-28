@@ -1,4 +1,6 @@
 import "./style.css";
+import { setupSongTools } from "./song-tools";
+import { decodeShare } from "./share";
 import { unzipSync, strFromU8 } from "fflate";
 import { countEvent } from "./analytics";
 import { setupEditor } from "./editor-view";
@@ -81,6 +83,7 @@ const state = {
   melody: null as Melody | null,
   transpose: 0,
   songId: null as string | null,
+  sharedTitle: null as string | null,
   demo: false,
   playCounted: false,
   busy: false,
@@ -334,8 +337,12 @@ async function readNotes(): Promise<void> {
   (els.recognizeButton.hidden ? target : els.recognizeButton).focus({ preventScroll: true });
 }
 
-async function loadMusicXml(xml: string, demo = false): Promise<void> {
+function loadMusicXml(xml: string, demo = false): Promise<void> {
   openMelody(xml, demo);
+  return drawScore(xml);
+}
+
+async function drawScore(xml: string): Promise<void> {
   $("edit-toggle").inert = true;
   try {
     await scoreView.show(xml);
@@ -344,12 +351,35 @@ async function loadMusicXml(xml: string, demo = false): Promise<void> {
   }
 }
 
+const songTools = setupSongTools(() => {
+  if (state.sharedTitle !== null) return;
+  if (!state.songId) {
+    remember(state.musicXml, null, "", true);
+    return;
+  }
+  try {
+    updateSong(state.songId, songTools.fields());
+  } catch {
+    setStatus("status.notSaved", {}, true);
+  }
+}, restartIfPlaying, () => ({
+  ...songTools.fields(),
+  title: listSongs().find(s => s.id === state.songId)?.name ?? state.sharedTitle ?? state.melody?.title ?? "",
+  xml: state.musicXml,
+  tempo: Number(els.tempo.value),
+  transpose: state.transpose,
+  accompaniment: songTools.enabled.checked,
+}));
+
 /** Everything but the drawn score. */
 function openMelody(xml: string, demo = false): void {
   const melody = parseMusicXml(xml);
   if (melody.notes.length === 0) throw new AiError("no_notes", "no notes");
   player.reset();
   editor.reset(xml, melody);
+  state.sharedTitle = null;
+  $("shared-banner").hidden = true;
+  songTools.reset(melody);
   els.repeats.checked = true;
   state.musicXml = xml;
   state.melody = melody;
@@ -373,6 +403,7 @@ const editor = setupEditor((xml, preview) => {
   const melody = parseMusicXml(xml);
   state.musicXml = xml;
   state.melody = melody;
+  songTools.suggest(melody);
   els.playerCard.dataset.pitches = melody.notes.map(n => n.midi).join(",");
   renderPlayer();
   if (preview !== undefined) player.playPitch(preview + state.transpose, els.instrument.value as InstrumentId, 0.4).catch(soundFailed);
@@ -382,7 +413,7 @@ const editor = setupEditor((xml, preview) => {
     } catch {
       setStatus("status.notSaved", {}, true);
     }
-  } else remember(xml, null);
+  } else if (state.sharedTitle === null) remember(xml, null);
   void scoreView.show(xml).catch(err => setStatus("status.notDrawn", {}, true, String(err)));
   return melody;
 });
@@ -400,15 +431,18 @@ function renderPlayer(): void {
   if (range) {
     parts.push(t("player.range", { low: midiToName(range.low + state.transpose), high: midiToName(range.high + state.transpose) }));
   }
-  els.melodyInfo.textContent = (m.title ? `${m.title} · ` : "") + parts.join(" · ");
+  const title = state.sharedTitle || m.title;
+  els.melodyInfo.textContent = (title ? `${title} · ` : "") + parts.join(" · ");
   // Replacing the text node under a pressed finger cancels the tap (no click fires).
   const label = t(player.isPlaying ? "player.stop" : "player.play");
   if (els.playButton.textContent !== label) els.playButton.textContent = label;
+  if ($("sing-play").textContent !== label) $("sing-play").textContent = label;
   els.playButton.classList.toggle("playing", player.isPlaying);
 }
 
 function setTranspose(value: number): void {
   state.transpose = Math.max(-24, Math.min(24, value));
+  songTools.renderChords(state.transpose);
   renderPlayer();
   saveSettings();
   restartIfPlaying();
@@ -427,7 +461,9 @@ function playOptions(m: Melody): PlayOptions {
     instrument: els.instrument.value as InstrumentId,
     countIn: els.countIn.checked,
     loop: els.loop.checked,
+    accompaniment: songTools.enabled.checked,
     repeats: els.repeats.checked,
+    chords: songTools.chords(),
     fromMeasure: Math.min(from, to) - 1,
     toMeasure: Math.max(from, to) - 1,
   };
@@ -500,6 +536,7 @@ function renderLanguage(lang: Lang): void {
   });
   fillVoiceOptions();
   editor.render();
+  songTools.renderChords();
   renderStatus();
   renderPlayer();
   renderAi();
@@ -525,6 +562,7 @@ function currentSettings(): SongSettings {
     to: Number(els.toMeasure.value),
     countIn: els.countIn.checked,
     loop: els.loop.checked,
+    accompaniment: songTools.enabled.checked,
     repeats: els.repeats.checked,
   };
 }
@@ -541,6 +579,8 @@ function applySettings(s: SongSettings): void {
   els.countIn.checked = s.countIn;
   els.loop.checked = s.loop;
   els.repeats.checked = s.repeats ?? true;
+  songTools.enabled.checked = s.accompaniment ?? false;
+  songTools.renderChords(state.transpose);
   player.preload(els.instrument.value as InstrumentId).catch(soundFailed);
   renderPlayer();
 }
@@ -565,10 +605,11 @@ async function thumbnail(image: Blob): Promise<string | null> {
 }
 
 /** Saves the song that was just loaded, or picks up the saved copy (and its settings) when the same notes come in again. */
-function remember(xml: string, image: Blob | null, fileName = ""): void {
-  const existing = listSongs().find((s) => s.xml === xml);
+function remember(xml: string, image: Blob | null, fileName = "", newCopy = false): void {
+  const existing = !newCopy && listSongs().find((s) => s.xml === xml);
   if (existing) {
     state.songId = existing.id;
+    songTools.restore(existing);
     if (existing.settings) applySettings(existing.settings);
     setStatus("status.savedSettings");
     return;
@@ -576,7 +617,9 @@ function remember(xml: string, image: Blob | null, fileName = ""): void {
   const now = new Date();
   const song: Song = {
     id: `${now.getTime()}-${Math.random().toString(36).slice(2, 8)}`,
+    ...songTools.fields(),
     name:
+      state.sharedTitle ||
       state.melody?.title ||
       fileName ||
       t("library.defaultName", { date: now.toLocaleString(getLang(), { dateStyle: "short", timeStyle: "short" }) }),
@@ -634,14 +677,17 @@ function renderLibrary(): void {
 async function openSong(song: Song): Promise<void> {
   resetInput();
   try {
-    await loadMusicXml(song.xml);
+    const drawn = loadMusicXml(song.xml);
+    state.songId = song.id;
+    songTools.restore(song);
+    if (song.settings) applySettings(song.settings);
+    await drawn;
     scrollTo(els.playerCard);
   } catch (err) {
     setStatus("status.badFile", { msg: err instanceof Error ? err.message : String(err) }, true);
     return;
   }
-  state.songId = song.id;
-  if (song.settings) applySettings(song.settings);
+
   setStatus(null);
 }
 
@@ -684,10 +730,11 @@ els.dropzone.addEventListener("drop", (e) => {
 async function openMusicXml(file: File): Promise<void> {
   try {
     const xml = await readMusicXmlFile(file);
-    await loadMusicXml(xml);
-    scrollTo(els.playerCard);
+    const drawn = loadMusicXml(xml);
     setStatus(null);
     remember(xml, null, file.name.replace(/\.(musicxml|xml|mxl)$/i, ""));
+    await drawn;
+    scrollTo(els.playerCard);
   } catch (err) {
     setStatus("status.badFile", { msg: err instanceof Error ? err.message : String(err) }, true);
   }
@@ -897,3 +944,34 @@ if (state.code) {
 } else if (isKnownVisitor()) {
   refreshAccess();
 }
+
+$("save-shared").onclick = () => {
+  remember(state.musicXml, null, "", true);
+  if (state.songId) {
+    state.sharedTitle = null;
+    $("shared-banner").hidden = true;
+    setStatus("share.saved");
+  }
+};
+
+function openShare() {
+  const hash = location.hash;
+  if (!hash.startsWith("#s=")) return;
+  history.replaceState(null, "", location.pathname + location.search);
+  try {
+    const data = decodeShare(hash);
+    resetInput();
+    openMelody(data.xml);
+    state.sharedTitle = data.title;
+    songTools.restore(data);
+    applySettings({ ...currentSettings(), tempo: data.tempo, transpose: data.transpose, accompaniment: data.accompaniment });
+    $("shared-banner").hidden = false;
+    scrollTo(els.playerCard);
+    void drawScore(data.xml).catch(err => setStatus("status.notDrawn", {}, true, String(err)));
+  } catch {
+    setStatus("share.invalid", {}, true);
+    scrollTo(els.status);
+  }
+}
+window.addEventListener("hashchange", openShare);
+openShare();

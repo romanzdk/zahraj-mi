@@ -1038,3 +1038,104 @@ label.link:focus-within {
   background: var(--accent);
   color: var(--accent-text);
 }
+
+#shared-banner, #lyrics-panel, #chords {
+  padding: 12px;
+  margin-block: 12px;
+  background: var(--surface-2);
+  border-radius: 12px;
+}
+
+#shared-banner {
+  background: var(--accent-soft);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+#chords {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+}
+
+#chords label {
+  display: grid;
+  gap: 4px;
+  font-size: .85rem;
+  color: var(--muted);
+}
+
+#chords select, #lyrics, #share-link {
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font: inherit;
+  font-size: 1rem;
+  background: var(--surface);
+  color: var(--text);
+  padding: 8px;
+}
+
+#chords select {
+  width: 7rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+#lyrics-panel summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 10px 0;
+}
+
+#lyrics, #share-link {
+  display: block;
+  width: 100%;
+  margin-block: 12px;
+}
+
+dialog {
+  width: min(32rem, 94vw);
+  background: var(--surface);
+  color: var(--text);
+  border: none;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+
+#rights { flex: none; }
+
+#qr {
+  display: block;
+  width: min(100%, 26rem);
+  margin: 12px auto;
+  image-rendering: pixelated;
+}
+
+#sing[open] {
+  display: flex;
+  flex-direction: column;
+  width: 96vw;
+  height: 96dvh;
+  gap: 16px;
+}
+
+#sing .btn {
+  flex: auto;
+  padding-inline: 10px;
+}
+
+#sing-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+  line-height: 1.35;
+  text-align: center;
+  font-weight: 600;
+}

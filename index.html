@@ -172,6 +172,10 @@
 
       <section class="card" id="player-card" hidden>
         <h2><span class="step" aria-hidden="true">2</span><span data-i18n="step2.title"></span></h2>
+        <div id="shared-banner" hidden>
+          <strong data-i18n="share.received"></strong>
+          <button class="btn small" id="save-shared" data-i18n="share.save"></button>
+        </div>
         <p class="muted" id="melody-info"></p>
 
         <div class="transport">
@@ -224,10 +228,38 @@
           <div class="field checks">
             <label class="check"><input id="count-in" type="checkbox" checked /> <span data-i18n="player.countIn"></span></label>
             <label class="check"><input id="repeats" type="checkbox" checked /> <span data-i18n="player.repeats"></span></label>
+            <label class="check"><input id="accompaniment" type="checkbox" aria-controls="chords" /> <span data-i18n="chords.enable"></span></label>
             <label class="check"><input id="loop" type="checkbox" /> <span data-i18n="player.loop"></span></label>
           </div>
         </div>
 
+        <div id="chords" hidden></div>
+        <details id="lyrics-panel">
+          <summary data-i18n="lyrics.title"></summary>
+          <textarea id="lyrics" rows="6" maxlength="32000" data-i18n-label="lyrics.title"></textarea>
+          <button class="btn" id="large-text" data-i18n="lyrics.large"></button>
+        </details>
+        <dialog id="sing" data-i18n-label="lyrics.large">
+          <div class="actions">
+            <button class="btn primary" id="sing-play"></button>
+            <button class="btn" id="smaller" data-i18n-label="lyrics.smaller">A−</button>
+            <button class="btn" id="larger" data-i18n-label="lyrics.larger">A+</button>
+            <button class="btn" data-i18n="dialog.close"></button>
+          </div>
+          <div id="sing-text" tabindex="0"></div>
+        </dialog>
+        <button class="btn" id="share-button" data-i18n="share.title"></button>
+        <dialog id="share" aria-labelledby="share-title">
+          <h2 id="share-title" data-i18n="share.title"></h2>
+          <label class="check"><input id="rights" type="checkbox" required autocomplete="off" /><span data-i18n="share.rights"></span></label>
+          <div id="share-result" hidden>
+            <input id="share-link" type="text" readonly data-i18n-label="share.link" />
+            <button class="btn primary" id="copy-share" aria-live="polite" data-i18n="share.copy"></button>
+            <canvas id="qr" role="img" data-i18n-label="share.qr" hidden></canvas>
+          </div>
+          <p role="status" id="share-message"></p>
+          <button class="btn" data-i18n="dialog.close"></button>
+        </dialog>
         <button class="btn" id="edit-toggle" aria-controls="editor" aria-expanded="false" data-i18n="edit.toggle"></button>
         <div id="editor" hidden>
           <div class="actions">
