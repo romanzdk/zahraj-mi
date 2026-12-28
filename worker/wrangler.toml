@@ -3,7 +3,7 @@ main = "src/index.ts"
 compatibility_date = "2026-11-01"
 
 [vars]
-ALLOWED_ORIGINS = "https://romanzdk.github.io,http://localhost:5173,http://localhost:4173"
+ALLOWED_ORIGINS = "https://zahrajnoty.cz,https://romanzdk.github.io,http://localhost:5173,http://localhost:4173"
 MODEL = "anthropic/claude-opus-5.5"
 DAILY_LIMIT = "20"
 
