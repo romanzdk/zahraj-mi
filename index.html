@@ -5,12 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self' https://gc.zgo.at 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://zahrajmi.goatcounter.com; connect-src 'self' https://zahrajmi.goatcounter.com; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
+      content="default-src 'none'; script-src 'self' https://gc.zgo.at https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; worker-src blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://zahrajmi.goatcounter.com; connect-src 'self' https://zahrajmi.goatcounter.com; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
     />
     <title>Zahraj mi – noty z fotky jako melodie ke zpívání</title>
     <meta
       name="description"
-      content="Vyfoť noty, aplikace je přečte a zahraje melodii, do které můžeš zpívat. Zdarma, bez registrace, vše běží přímo v prohlížeči."
+      content="Vyfoť noty, aplikace je přečte a zahraje melodii, do které můžeš zpívat. Noty čte AI. Tři písničky zdarma, bez registrace."
     />
     <meta name="theme-color" content="#1f5f5b" />
     <meta name="seznam-wmt" content="s96DcHcx7BvzpHYZ3YSf8zn0bghLX0aC" />
@@ -22,7 +22,7 @@
     <meta property="og:locale" content="cs_CZ" />
     <meta property="og:url" content="https://zahrajnoty.cz/" />
     <meta property="og:title" content="Zahraj mi – noty z fotky jako melodie ke zpívání" />
-    <meta property="og:description" content="Vyfoť noty, pusť si melodii a zpívej. Zdarma a bez serveru." />
+    <meta property="og:description" content="Vyfoť noty, pusť si melodii a zpívej. Tři písničky zdarma, bez registrace." />
     <meta property="og:image" content="https://zahrajnoty.cz/og.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -34,10 +34,10 @@
         "@type": "WebApplication",
         "name": "Zahraj mi",
         "url": "https://zahrajnoty.cz/",
-        "description": "Vyfoť noty, aplikace je přečte a zahraje melodii, do které můžeš zpívat. Zdarma, bez registrace, vše běží přímo v prohlížeči.",
+        "description": "Vyfoť noty, aplikace je přečte a zahraje melodii, do které můžeš zpívat. Noty čte AI. Tři písničky zdarma, bez registrace.",
         "applicationCategory": "MultimediaApplication",
         "operatingSystem": "Any",
-        "browserRequirements": "Requires JavaScript and WebAssembly",
+        "browserRequirements": "Requires JavaScript",
         "inLanguage": ["cs", "en"],
         "isAccessibleForFree": true,
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "CZK" },
@@ -48,7 +48,6 @@
       }
     </script>
     <script src="./init.js"></script>
-    <script src="./coi-serviceworker.js"></script>
   </head>
   <body>
     <svg width="0" height="0" style="position: absolute" aria-hidden="true">
@@ -93,7 +92,7 @@
           <ul class="hero-pills">
             <li><svg class="icon" aria-hidden="true"><use href="#i-check" /></svg><span data-i18n="hero.pill.free"></span></li>
             <li><svg class="icon" aria-hidden="true"><use href="#i-check" /></svg><span data-i18n="hero.pill.noSignup"></span></li>
-            <li><svg class="icon" aria-hidden="true"><use href="#i-lock" /></svg><span data-i18n="hero.pill.browser"></span></li>
+            <li><svg class="icon" aria-hidden="true"><use href="#i-check" /></svg><span data-i18n="hero.pill.ai"></span></li>
           </ul>
           <a class="hero-more" href="#how-it-works" data-i18n="hero.howItWorks"></a>
         </div>
@@ -137,30 +136,31 @@
           <img id="preview-img" alt="" />
           <div class="actions">
             <button type="button" class="btn primary" id="recognize-button" data-i18n="step1.recognize"></button>
-            <button type="button" class="btn" id="ai-button" data-i18n="ai.button" hidden></button>
             <button type="button" class="btn" id="reset-button" data-i18n="step1.another"></button>
           </div>
         </div>
-        <p class="firsttime muted" id="firsttime" data-i18n="step1.firstTime"></p>
-        <div id="ai-box" class="ai" hidden>
+        <div id="turnstile"></div>
+        <p class="firsttime muted" id="ai-notice"><span data-i18n="ai.notice"></span> <a href="privacy.html" data-i18n="ai.privacy"></a></p>
+        <p class="firsttime" id="ai-remaining" tabindex="-1" hidden></p>
+        <div id="more" class="more" tabindex="-1" role="group" aria-labelledby="more-text" hidden>
+          <p id="more-text" data-i18n="more.offer"></p>
+          <button type="button" class="btn primary" id="more-button" data-i18n="more.button"></button>
+          <p id="more-thanks" role="status" tabindex="-1"></p>
+        </div>
+        <div class="ai" id="ai-box">
           <details id="ai-invite">
             <summary data-i18n="ai.have"></summary>
             <form id="ai-form" class="ai-form">
-              <input id="ai-code" type="text" autocomplete="off" spellcheck="false" data-i18n-label="ai.codeLabel" />
+              <input id="ai-code" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" data-i18n-label="ai.codeLabel" />
               <button type="submit" class="btn small" data-i18n="ai.use"></button>
             </form>
-            <p class="muted" id="ai-form-error" hidden></p>
-            <p class="muted"><a href="privacy.html" data-i18n="ai.privacy"></a></p>
+            <p class="muted" id="ai-form-error" role="status"></p>
           </details>
-          <p id="ai-active" hidden>
-            <span id="ai-active-text"></span>
-            <button type="button" class="link" id="ai-logout" data-i18n="ai.logout"></button>
-          </p>
+          <button type="button" class="link" id="ai-logout" data-i18n="ai.logout" hidden></button>
         </div>
         <div id="status" class="status" role="status" aria-live="polite" hidden>
           <span class="spinner" aria-hidden="true"></span>
           <span id="status-text"></span>
-          <progress id="status-progress" max="100" hidden></progress>
         </div>
         <details id="status-details" class="details" hidden>
           <summary data-i18n="status.details"></summary>
@@ -309,7 +309,6 @@
         <p class="meta-links">
           <a href="privacy.html" data-i18n="footer.privacyLink"></a>
           <a href="https://github.com/romanzdk/zahraj-mi/blob/main/THIRD_PARTY_NOTICES.md" data-i18n="footer.credits"></a>
-          <span data-i18n="footer.engine"></span>
           <span>AGPL-3.0</span>
         </p>
         <a class="btn small" href="https://github.com/romanzdk/zahraj-mi" target="_blank" rel="noopener" data-i18n="footer.star">Dát hvězdičku na GitHubu</a>
@@ -317,8 +316,7 @@
     </footer>
 
     <script type="module" src="/src/main.ts"></script>
-    <!-- crossorigin: COEP require-corp (Chromium, Firefox) blocks count.js, which sends no CORP header.
-         integrity: a third-party script must not be able to change and read the user's images. -->
+    <!-- integrity (needs crossorigin): the counting script must not be able to change and read the user's images. -->
     <script
       data-goatcounter="https://zahrajmi.goatcounter.com/count"
       async

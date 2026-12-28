@@ -17,7 +17,9 @@ export function cropBoxes(strips = 6, height = 0.24): Box[] {
   return Array.from({ length: strips }, (_, i) => ({ x: 0, y: i * step, w: 1, h: height }));
 }
 
-/** How much to enlarge a crop so its width ends up near 1600 px, never shrinking and at most 4x. */
+/** How much to enlarge a crop so its width ends up near 1600 px, at most 4x. Only photos over 4000 px
+ * wide (50 Mpx phones) are shrunk, or the six strips would be too big for the Worker. */
 export function cropScale(cropWidthPx: number): number {
-  return Math.max(1, Math.min(4, 1600 / Math.max(1, cropWidthPx)));
+  const width = Math.max(1, cropWidthPx);
+  return Math.min(Math.max(1, Math.min(4, 1600 / width)), 4000 / width);
 }

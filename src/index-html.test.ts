@@ -11,7 +11,7 @@ const meta = (key: string) =>
   doc.querySelector(`meta[property="${key}"], meta[name="${key}"]`)?.getAttribute("content");
 
 describe("index.html", () => {
-  it("loads GoatCounter in CORS mode, else COEP require-corp blocks count.js", () => {
+  it("loads GoatCounter pinned by its hash, which only works in CORS mode", () => {
     const gc = doc.querySelector("script[data-goatcounter]");
     expect(gc?.getAttribute("data-goatcounter")).toBe("https://zahrajmi.goatcounter.com/count");
     expect(gc?.getAttribute("crossorigin")).toBe("anonymous");
@@ -43,11 +43,16 @@ describe("index.html", () => {
     expect(existsSync("THIRD_PARTY_NOTICES.md")).toBe(true);
   });
 
-  it("links the privacy page from the footer and the AI invite, and the page exists", () => {
+  it("links the privacy page from the footer and the upload notice, and the page exists", () => {
     for (const key of ["footer.privacyLink", "ai.privacy"]) {
       expect(doc.querySelector(`a[data-i18n="${key}"]`)?.getAttribute("href")).toBe("privacy.html");
     }
     expect(existsSync("public/privacy.html")).toBe(true);
+  });
+
+  it("no longer promises that photos stay on the device", () => {
+    const text = readFileSync("index.html", "utf8") + readFileSync("src/i18n.ts", "utf8") + readFileSync("public/privacy.html", "utf8");
+    expect(text.match(/homr|nikam neodchází|bez serveru|never leaves|never uploaded/i)?.[0]).toBeUndefined();
   });
 
   it("has valid JSON-LD", () => {
@@ -86,7 +91,7 @@ describe("index.html", () => {
     expect(privacyCsp).toContain("default-src 'none'");
   });
 
-  it("mentions AI in the better-version CTA in both languages", () => {
+  it("mentions AI in the feedback CTA in both languages", () => {
     for (const lang of ["cs", "en"] as const) {
       setLang(lang);
       expect(t("footer.ctaTitle")).toContain("AI");

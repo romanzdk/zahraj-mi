@@ -8,7 +8,7 @@
       content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'self'; form-action 'none'"
     />
     <title>Ochrana údajů – Zahraj mi</title>
-    <meta name="description" content="Jaké údaje Zahraj mi zpracovává: návštěvnost (GoatCounter), čtení not pomocí AI pro pozvané, nastavení v prohlížeči." />
+    <meta name="description" content="Jaké údaje Zahraj mi zpracovává: návštěvnost (GoatCounter), čtení not pomocí AI, nastavení v prohlížeči." />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
     <link rel="canonical" href="https://zahrajnoty.cz/privacy.html" />
@@ -68,17 +68,12 @@
 
       <article id="cs" lang="cs">
         <h1>Ochrana osobních údajů</h1>
-        <p class="muted">Platí od 7. 12. 2026.</p>
+        <p class="muted">Platí od 28. 12. 2026.</p>
 
         <h2>Kdo za aplikací stojí</h2>
         <p>
-          Správce: <strong>Roman Žydyk</strong>, fyzická osoba, která aplikaci provozuje zdarma a nekomerčně.
+          Správce: <strong>Roman Žydyk</strong>, fyzická osoba, která aplikaci provozuje.
           Kontakt: <a href="https://romanzdk.com">romanzdk.com</a>.
-        </p>
-
-        <h2>Rozpoznávání not v prohlížeči</h2>
-        <p>
-          Běžné rozpoznávání not (homr) běží celé ve tvém prohlížeči. Fotky, obrázky ani noty se nikam neposílají.
         </p>
 
         <h2>Návštěvnost (GoatCounter)</h2>
@@ -87,39 +82,51 @@
           servery v Německu a Finsku). Neukládá IP adresy ani nic do tvého zařízení (žádné cookies). IP adresu a údaje o prohlížeči
           drží jen v paměti nejvýš 8 hodin, aby poznal opakovanou návštěvu. Uloží jen souhrnná čísla: stránka, prohlížeč, systém,
           přibližná země, jazyk a šířka obrazovky. Stejně počítá i to, kolikrát se povedlo rozpoznat noty a kolikrát se
-          přehrála melodie (zvlášť ukázka); obrázky, noty ani názvy písní se neposílají.
+          přehrála melodie (zvlášť ukázka) a kolik lidí kliklo na „Chci další“; obrázky, noty ani názvy písní se neposílají.
         </p>
         <p>Účel: vědět, kolik lidí aplikaci používá a jestli jim čtení a přehrávání funguje. Právní základ: oprávněný zájem (čl. 6 odst. 1 písm. f GDPR).</p>
 
-        <h2>Čtení not pomocí AI (jen pro pozvané)</h2>
+        <h2>Čtení not pomocí AI</h2>
         <p>
-          Když s kódem pozvánky klikneš na „Přečíst pomocí AI“, pošle aplikace obrázek (a jeho zvětšené výřezy) takto:
+          Noty z fotky čte umělá inteligence. Když klikneš na „Přečíst noty“, pošle aplikace obrázek (a jeho zvětšené výřezy) takto:
         </p>
         <ol>
           <li>na server <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a> (Cloudflare, Inc., USA), kde běží malý program aplikace,</li>
           <li>dál na <a href="https://openrouter.ai/privacy">OpenRouter</a> (OpenRouter, Inc., USA),</li>
-          <li>a ten na model Claude od <a href="https://www.anthropic.com/legal/privacy">Anthropic</a> (Anthropic PBC, USA), případně u jeho cloudových partnerů (Amazon Bedrock, Google Vertex AI).</li>
+          <li>a ten na model GPT od <a href="https://openai.com/policies/row-privacy-policy/">OpenAI</a> (USA), případně na stejný model v cloudu <a href="https://privacy.microsoft.com/privacystatement">Microsoft Azure</a>.</li>
         </ol>
         <p>
-          Aplikace obrázek nikde neukládá. U OpenRouter si žádá jen poskytovatele s nulovým uchováváním dat (zero data retention)
+          Server aplikace obrázek neukládá; jen tvůj prohlížeč si k uložené písni nechá malý náhled. U OpenRouter si žádá jen poskytovatele s nulovým uchováváním dat (zero data retention)
           a bez použití dat k tréninku. OpenRouter podle svých zásad drží obrázky jen po dobu předání, kromě ochrany proti zneužití,
           zabezpečení, účtování a zákonných povinností; i poskytovatel modelu může kvůli odhalení zneužití vstup krátce uchovat.
-          Proto foť jen noty, ne lidi ani dokumenty.
-        </p>
-        <p>
-          Server aplikace u Cloudflare ukládá jméno z pozvánky a počet čtení za den (smaže se po 3 dnech). Do průběžného logu
-          zapíše jméno, použitý model, cenu a dobu čtení. Výsledek čtení aplikace označí jako přečtený AI.
+          Proto foť jen noty, ne lidi ani dokumenty. Ukázka a soubory MusicXML se nikam neposílají.
         </p>
         <p>
           Účel: přečíst noty, o které jsi požádal(a). Právní základ: tvoje žádost o službu (čl. 6 odst. 1 písm. b GDPR).
-          Cloudflare, OpenRouter i Anthropic sídlí v USA; předání do USA se opírá o záruky podle čl. 45 nebo 46 GDPR
+          Tito poskytovatelé sídlí v USA; předání do USA se opírá o záruky podle čl. 45 nebo 46 GDPR
           (rozhodnutí o odpovídající ochraně nebo standardní smluvní doložky), jak je popisují jejich zásady.
         </p>
 
+        <h2>Tři písničky zdarma a ochrana proti zneužití</h2>
+        <p>Každé čtení stojí peníze, proto server aplikace u Cloudflare počítá:</p>
+        <ul>
+          <li><strong>písničky v prohlížeči</strong>: při prvním čtení si aplikace v prohlížeči vytvoří náhodné číslo a server si k němu pamatuje počet přečtených písniček. Smaže ho 365 dní po posledním čtení.</li>
+          <li><strong>čtení z jedné IP adresy za den</strong>: adresu server neukládá, jen její otisk vytvořený s tajným klíčem. Smaže ho 3 dny po posledním čtení.</li>
+          <li><strong>čtení na pozvánku za den</strong>: jméno z pozvánky je uložené, dokud pozvánka platí, počet se smaže po 3 dnech.</li>
+        </ul>
+        <p>
+          Že nejsi robot, ověřuje před čtením <a href="https://www.cloudflare.com/turnstile-privacy-policy/">Cloudflare Turnstile</a>
+          (s pozvánkou ne). Načte se až po kliknutí na „Přečíst noty“ a zpracuje IP adresu a technické údaje o prohlížeči.
+          Do průběžného logu server zapíše model, cenu a dobu čtení, případně chybu, a u pozvánky jméno.
+        </p>
+        <p>Účel: dodržet limity a zabránit zneužití. Právní základ: oprávněný zájem (čl. 6 odst. 1 písm. f GDPR).</p>
+
         <h2>Co zůstává ve tvém prohlížeči</h2>
         <p>
-          Do úložiště prohlížeče (localStorage) aplikace ukládá jazyk, barevný motiv, uložené písně a kód pozvánky. Nikam se
-          neposílají (kód pozvánky jen při čtení pomocí AI) a smažeš je vymazáním dat webu v prohlížeči.
+          Do úložiště prohlížeče (localStorage) aplikace ukládá jazyk, barevný motiv, uložené písně s malým náhledem fotky, náhodné číslo
+          pro počítání písniček, kód pozvánky a to, že jsi klikl(a) na „Chci další“. Na server aplikace jde jen náhodné číslo
+          nebo kód pozvánky. Vymazáním dat webu v prohlížeči smažeš, co je uložené v něm; počty na serveru se smažou samy po dobách
+          uvedených výše, nebo dřív, když mi napíšeš (pošli i náhodné číslo, <code>visitorId</code> v úložišti prohlížeče, jinak je nenajdu).
         </p>
 
         <h2>Hosting</h2>
@@ -138,54 +145,64 @@
 
       <article id="en" lang="en">
         <h1>Privacy</h1>
-        <p class="muted">Effective 7 December 2026.</p>
+        <p class="muted">Effective 28 December 2026.</p>
 
         <h2>Who runs the app</h2>
         <p>
-          Controller: <strong>Roman Žydyk</strong>, a private person who runs the app for free and non-commercially.
+          Controller: <strong>Roman Žydyk</strong>, a private person who runs the app.
           Contact: <a href="https://romanzdk.com">romanzdk.com</a>.
         </p>
-
-        <h2>Note recognition in your browser</h2>
-        <p>Normal note recognition (homr) runs entirely in your browser. Photos, images and notes are not uploaded anywhere.</p>
 
         <h2>Visit counting (GoatCounter)</h2>
         <p>
           Visits are counted by <a href="https://www.goatcounter.com/help/privacy">GoatCounter</a> (run by Martin Tournoij, Ireland;
           servers in Germany and Finland). It does not store IP addresses or anything on your device (no cookies). It keeps your IP
           address and browser details in memory for at most 8 hours to recognise a repeat visit. It stores only totals: page,
-          browser, system, approximate country, language and screen width. It also counts how often notes were read successfully
-          and how often a melody was played (the example separately); no images, notes or song names are sent.
+          browser, system, approximate country, language and screen width. It also counts how often notes were read successfully,
+          how often a melody was played (the example separately) and how many people clicked “I want more”; no images, notes or song names are sent.
         </p>
         <p>Purpose: knowing how many people use the app and whether reading and playback work for them. Legal basis: legitimate interest (GDPR Art. 6(1)(f)).</p>
 
-        <h2>AI reading (invited users only)</h2>
-        <p>When you click “Read with AI” with an invite code, the app sends the image (and enlarged strips of it):</p>
+        <h2>Reading notes with AI</h2>
+        <p>An AI model reads the notes from your photo. When you click “Read the notes”, the app sends the image (and enlarged strips of it):</p>
         <ol>
           <li>to <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a> (Cloudflare, Inc., USA), where a small program of the app runs,</li>
           <li>on to <a href="https://openrouter.ai/privacy">OpenRouter</a> (OpenRouter, Inc., USA),</li>
-          <li>which passes it to the Claude model by <a href="https://www.anthropic.com/legal/privacy">Anthropic</a> (Anthropic PBC, USA), or to its cloud partners (Amazon Bedrock, Google Vertex AI).</li>
+          <li>which passes it to a GPT model by <a href="https://openai.com/policies/row-privacy-policy/">OpenAI</a> (USA), or to the same model in the <a href="https://privacy.microsoft.com/privacystatement">Microsoft Azure</a> cloud.</li>
         </ol>
         <p>
-          The app does not store the image anywhere. It asks OpenRouter for zero-data-retention providers only, with no use of
+          The app's server does not store the image; only your browser keeps a small thumbnail with the saved song. It asks OpenRouter for zero-data-retention providers only, with no use of
           the data for training. Per its policy, OpenRouter keeps images only while routing the request, except for abuse
           prevention, security, billing and legal duties; the model provider may also keep the input briefly to detect abuse.
-          So photograph only the notes, not people or documents.
+          So photograph only the notes, not people or documents. The example and MusicXML files are not sent anywhere.
         </p>
         <p>
-          The app's server at Cloudflare stores the invite name and the number of readings per day (deleted after 3 days). Its
-          live log records the name, model, cost and duration. The app labels the result as read by AI.
-        </p>
-        <p>
-          Purpose: reading the notes you asked for. Legal basis: your request for the service (GDPR Art. 6(1)(b)). Cloudflare,
-          OpenRouter and Anthropic are based in the USA; the transfer relies on safeguards under GDPR Art. 45 or 46 (adequacy
+          Purpose: reading the notes you asked for. Legal basis: your request for the service (GDPR Art. 6(1)(b)). These
+          providers are based in the USA; the transfer relies on safeguards under GDPR Art. 45 or 46 (adequacy
           decision or standard contractual clauses) as described in their policies.
         </p>
 
+        <h2>Three free songs and abuse protection</h2>
+        <p>Every reading costs money, so the app's server at Cloudflare counts:</p>
+        <ul>
+          <li><strong>songs per browser</strong>: at the first reading the app creates a random number in your browser and the server remembers how many songs were read with it. Deleted 365 days after the last reading.</li>
+          <li><strong>readings per IP address and day</strong>: the server does not store the address, only a fingerprint of it made with a secret key. Deleted 3 days after the last reading.</li>
+          <li><strong>readings per invite and day</strong>: the invite name is stored while the invite is valid, the count is deleted after 3 days.</li>
+        </ul>
+        <p>
+          Before a reading, <a href="https://www.cloudflare.com/turnstile-privacy-policy/">Cloudflare Turnstile</a> checks that you are not
+          a robot (not with an invite). It loads only after you click “Read the notes” and processes your IP address and technical
+          browser details. The server's live log records the model, cost and duration or the error, and the name for an invite.
+        </p>
+        <p>Purpose: keeping the limits and preventing abuse. Legal basis: legitimate interest (GDPR Art. 6(1)(f)).</p>
+
         <h2>What stays in your browser</h2>
         <p>
-          The app keeps your language, colour theme, saved songs and invite code in browser storage (localStorage). They are not
-          sent anywhere (the invite code only during AI reading); clear the site data in your browser to delete them.
+          The app keeps your language, colour theme, saved songs with a small thumbnail of the photo, the random number for counting songs, the
+          invite code and whether you clicked “I want more” in browser storage (localStorage). Only the random number or the
+          invite code goes to the app's server. Clearing the site data deletes what is in your browser; the counts on the server are
+          deleted after the periods above, or sooner if you write to me (include the random number, <code>visitorId</code> in browser
+          storage, otherwise I cannot find them).
         </p>
 
         <h2>Hosting</h2>

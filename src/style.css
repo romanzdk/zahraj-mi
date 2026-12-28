@@ -493,6 +493,10 @@ select:focus-visible {
   margin-top: 8px;
 }
 
+#ai-form-error:empty {
+  margin: 0;
+}
+
 .ai-form input {
   flex: 1;
   min-height: 36px;
@@ -520,11 +524,6 @@ select:focus-visible {
   color: var(--error);
 }
 
-.status progress {
-  flex-basis: 100%;
-  width: 100%;
-  accent-color: var(--accent);
-}
 
 .details {
   margin-top: 8px;
@@ -950,4 +949,23 @@ footer p {
   .actions .btn {
     flex: 1 1 100%;
   }
+}
+
+#turnstile:not(:empty) {
+  margin-top: 12px;
+}
+
+.more {
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+}
+
+.more p {
+  margin: 0 0 10px;
+}
+
+.more p:last-child {
+  margin: 0;
 }

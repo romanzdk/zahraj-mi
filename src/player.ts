@@ -186,6 +186,8 @@ export class Player {
     const transport = Tone.getTransport();
     transport.stop();
     transport.cancel();
+    // Screen updates already queued would otherwise show up after the stop, or stop the next playback.
+    Tone.getDraw().cancel(0);
     transport.loop = false;
     for (const v of this.voices.values()) void v.then((s) => s.releaseAll(), () => undefined);
     this.playing = false;

@@ -1,4 +1,4 @@
-// Invite-only note reading by an AI model (see worker/). Hidden unless VITE_AI_API_URL is set.
+// Note reading by an AI model behind our Worker (see worker/).
 import { cropBoxes, cropScale, type Box } from "./crops";
 
 export interface AiNote {
@@ -17,14 +17,22 @@ export interface AiMelody {
 }
 
 export interface AiAccess {
-  name: string;
+  /** Person the invite code belongs to; missing without a code. */
+  name?: string;
   remaining: number;
+  /** Turnstile key; only visitors without a code need it. */
+  siteKey?: string;
 }
 
 const API = (import.meta.env.VITE_AI_API_URL as string | undefined)?.replace(/\/$/, "") ?? "";
 const STORAGE_KEY = "aiCode";
-
-export const aiEnabled = API !== "";
+/** A code from an invite link that the server has not confirmed yet. */
+const NEW_CODE_KEY = "aiCodeNew";
+const VISITOR_KEY = "visitorId";
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const TIMEOUT_MS = 30_000;
+/** Covers a slow upload of several MB plus the longest the Worker waits for the robot check and the model. */
+const READING_TIMEOUT_MS = 300_000;
 
 export function storedCode(): string | null {
   try {
@@ -34,8 +42,10 @@ export function storedCode(): string | null {
   }
 }
 
+/** Keeps the only code that is to be used from now on, or none. */
 export function storeCode(code: string | null): void {
   try {
+    localStorage.removeItem(NEW_CODE_KEY);
     if (code) localStorage.setItem(STORAGE_KEY, code);
     else localStorage.removeItem(STORAGE_KEY);
   } catch {
@@ -43,7 +53,48 @@ export function storeCode(code: string | null): void {
   }
 }
 
-/** Takes ?kod=… (or ?code=…) from an invite link, stores it and removes it from the address bar. */
+export function newCode(): string | null {
+  try {
+    return localStorage.getItem(NEW_CODE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** Kept beside the working code, which must not be lost to a mistyped link. */
+export function storeNewCode(code: string): void {
+  try {
+    localStorage.setItem(NEW_CODE_KEY, code);
+  } catch {
+    // as above
+  }
+}
+
+let visitor: string | null = null;
+
+/** This browser's random id, by which the Worker counts the free songs. */
+function visitorId(create: boolean): string | null {
+  try {
+    const saved = localStorage.getItem(VISITOR_KEY);
+    if (!visitor && saved && UUID.test(saved)) visitor = saved;
+  } catch {
+    // storage may be blocked; the id then lasts for this page only
+  }
+  if (!visitor && create) {
+    visitor = crypto.randomUUID();
+    try {
+      localStorage.setItem(VISITOR_KEY, visitor);
+    } catch {
+      // as above
+    }
+  }
+  return visitor;
+}
+
+/** Whether this browser has read a photo without an invite before. */
+export const isKnownVisitor = (): boolean => visitorId(false) !== null;
+
+/** Takes ?kod=… (or ?code=…) from an invite link and removes it from the address bar. */
 export function codeFromUrl(): string | null {
   const url = new URL(location.href);
   const code = url.searchParams.get("kod") ?? url.searchParams.get("code");
@@ -60,18 +111,30 @@ export class AiError extends Error {
   }
 }
 
-async function call<T>(path: string, code: string, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(`${API}${path}`, {
-    ...init,
-    headers: { ...(init.headers ?? {}), Authorization: `Bearer ${code}`, "Content-Type": "application/json" },
-  });
+async function call<T>(path: string, headers: Record<string, string>, init: RequestInit = {}, timeoutMs = TIMEOUT_MS): Promise<T> {
+  if (!API) throw new AiError("offline", "VITE_AI_API_URL is not set");
+  let res: Response;
+  // AbortSignal.timeout is missing on iOS 15, where older iPhones end.
+  const timeout = new AbortController();
+  window.setTimeout(() => timeout.abort(), timeoutMs);
+  try {
+    res = await fetch(`${API}${path}`, { ...init, headers, signal: timeout.signal });
+  } catch (err) {
+    throw new AiError("offline", String(err));
+  }
   const body = (await res.json().catch(() => ({}))) as T & { error?: string; message?: string };
   if (!res.ok) throw new AiError(body.error ?? `http_${res.status}`, body.message ?? body.error ?? `HTTP ${res.status}`);
   return body;
 }
 
-export function checkAccess(code: string): Promise<AiAccess> {
-  return call<AiAccess>("/api/me", code);
+function identity(code: string | null, createVisitor: boolean): Record<string, string> {
+  if (code) return { Authorization: `Bearer ${code}` };
+  const id = visitorId(createVisitor);
+  return id ? { "X-Visitor": id } : {};
+}
+
+export function checkAccess(code: string | null): Promise<AiAccess> {
+  return call<AiAccess>("/api/me", identity(code, false));
 }
 
 function toJpeg(bitmap: ImageBitmap, box: Box, scale: number): string {
@@ -93,7 +156,9 @@ function toJpeg(bitmap: ImageBitmap, box: Box, scale: number): string {
 
 /** The whole page (at most 2400 px) plus enlarged strips, which the model reads far better (see crops.ts). */
 async function pageAndCrops(image: Blob): Promise<{ image: string; crops: string[] }> {
-  const bitmap = await createImageBitmap(image, { imageOrientation: "from-image" });
+  const bitmap = await createImageBitmap(image, { imageOrientation: "from-image" }).catch((err: unknown) => {
+    throw new AiError("bad_image", String(err));
+  });
   try {
     const whole = { x: 0, y: 0, w: 1, h: 1 };
     const page = toJpeg(bitmap, whole, Math.min(1, 2400 / Math.max(bitmap.width, bitmap.height)));
@@ -104,11 +169,27 @@ async function pageAndCrops(image: Blob): Promise<{ image: string; crops: string
   }
 }
 
-export async function recognizeWithAi(image: Blob, code: string): Promise<{ musicXml: string; remaining: number }> {
-  const result = await call<{ melody: AiMelody; remaining: number }>("/api/recognize", code, {
-    method: "POST",
-    body: JSON.stringify(await pageAndCrops(image)),
-  });
+/** `robotCheck` gives the Turnstile token of a visitor without an invite code. */
+export async function recognizeWithAi(
+  image: Blob,
+  code: string | null,
+  robotCheck: () => Promise<string>,
+): Promise<{ musicXml: string; remaining: number }> {
+  const images = await pageAndCrops(image);
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (!code) {
+    try {
+      headers["X-Turnstile"] = await robotCheck();
+    } catch (err) {
+      throw new AiError(navigator.onLine ? "robot_check" : "offline", String(err));
+    }
+  }
+  const result = await call<{ melody: AiMelody; remaining: number }>(
+    "/api/recognize",
+    { ...identity(code, true), ...headers },
+    { method: "POST", body: JSON.stringify(images) },
+    READING_TIMEOUT_MS,
+  );
   return { musicXml: aiMelodyToMusicXml(result.melody), remaining: result.remaining };
 }
 

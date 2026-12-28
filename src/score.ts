@@ -8,6 +8,17 @@ export class ScoreView {
   constructor(private readonly container: HTMLElement) {}
 
   async show(musicXml: string): Promise<void> {
+    try {
+      await this.draw(musicXml);
+    } catch (err) {
+      // The previous song's score must not stay under the new melody.
+      this.osmd = null;
+      this.container.replaceChildren();
+      throw err;
+    }
+  }
+
+  private async draw(musicXml: string): Promise<void> {
     if (!this.osmd) {
       const { OpenSheetMusicDisplay } = await import("opensheetmusicdisplay");
       this.osmd = new OpenSheetMusicDisplay(this.container, {
@@ -30,12 +41,12 @@ export class ScoreView {
   moveTo(quarter: number): void {
     const cursor = this.osmd?.cursor;
     if (!cursor) return;
-    if (!this.cursorVisible || quarter < this.lastQuarter) {
-      cursor.reset();
-      cursor.show();
-      this.cursorVisible = true;
-    }
     try {
+      if (!this.cursorVisible || quarter < this.lastQuarter) {
+        cursor.reset();
+        cursor.show();
+        this.cursorVisible = true;
+      }
       while (!cursor.Iterator.EndReached && cursor.Iterator.currentTimeStamp.RealValue * 4 < quarter - 1e-6) {
         cursor.next();
       }

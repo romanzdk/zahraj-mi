@@ -1,20 +1,34 @@
-import { DurableObject } from "cloudflare:workers";
-import { recognizeWithModel } from "./openrouter.ts";
+import { DurableObject, waitUntil } from "cloudflare:workers";
+import { NoNotesError } from "./melody.ts";
+import { BudgetError, recognizeWithModel, TooLongError, type Spent } from "./openrouter.ts";
 
 export interface Env {
   OPENROUTER_API_KEY: string;
+  /** Without it nobody but invited people can read (every robot check fails). */
+  TURNSTILE_SECRET_KEY?: string;
+  TURNSTILE_SITE_KEY: string;
   ALLOWED_ORIGINS: string;
   MODEL: string;
+  REASONING_EFFORT: string;
+  FREE_LIMIT: string;
   DAILY_LIMIT: string;
+  IP_DAILY_LIMIT: string;
+  TOTAL_DAILY_LIMIT: string;
+  TOTAL_MONTHLY_LIMIT: string;
   /** "code:<invite code>" -> person's name. */
   KV: KVNamespace;
-  /** One DailyUsage object per invite code. */
+  /** One object per invite code, visitor, IP address, and two for everybody together. */
   USAGE: DurableObjectNamespace<DailyUsage>;
 }
 
 const MAX_IMAGE_CHARS = 8 * 1024 * 1024;
 const MAX_TOTAL_CHARS = 24 * 1024 * 1024;
-const MAX_CROPS = 12;
+/** The images and the little JSON around them. */
+const MAX_BODY_BYTES = MAX_TOTAL_CHARS + 64 * 1024;
+/** As many as the page sends (see src/crops.ts). */
+const MAX_CROPS = 6;
+/** public/privacy.html names these two; a model from elsewhere needs a change in both places. */
+const PROVIDERS = ["openai", "azure"];
 const DATA_URL = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 
 /** The page and its enlarged parts, or null when the request is not usable. */
@@ -35,7 +49,7 @@ export function corsHeaders(origin: string | null, allowed: string): Record<stri
   return {
     "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Authorization, Content-Type",
+    "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Visitor, X-Turnstile",
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",
   };
@@ -46,26 +60,130 @@ export function bearer(request: Request): string | null {
   return m ? m[1] : null;
 }
 
+/** The random id a browser without an invite made up for itself. */
+export function visitorId(request: Request): string | null {
+  const id = request.headers.get("X-Visitor") ?? "";
+  return /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id) ? id : null;
+}
+
 const today = () => new Date().toISOString().slice(0, 10);
+const thisMonth = () => today().slice(0, 7);
+const DAY_MS = 86_400_000;
 
-/** Requests per invite code per day. Calls to one object run one at a time and storage.kv is synchronous,
- * so parallel requests cannot all pass the check before one of them counts (KV is eventually consistent). */
+/** Counts readings in one period (a day, a month or "ever"). Calls to one object run one at a time and storage.kv is
+ * synchronous, so parallel requests cannot all pass the check before one of them counts (KV is eventually consistent). */
 export class DailyUsage extends DurableObject {
-  private used(): number {
-    const u = this.ctx.storage.kv.get<{ day: string; used: number }>("usage");
-    return u?.day === today() ? u.used : 0;
+  private used(period: string): number {
+    const u = this.ctx.storage.kv.get<{ period: string; used: number }>("usage");
+    return u?.period === period ? u.used : 0;
   }
 
-  remaining(limit: number): number {
-    return Math.max(0, limit - this.used());
+  remaining(limit: number, period: string): number {
+    return Math.max(0, limit - this.used(period));
   }
 
-  /** Counts one request, or returns false when the day's limit is used up. */
-  take(limit: number): boolean {
-    const used = this.used();
-    if (used >= limit) return false;
-    this.ctx.storage.kv.put("usage", { day: today(), used: used + 1 });
+  /** Counts one reading, or returns false when the limit is used up. The count is deleted `keepDays` after the last one. */
+  take(limit: number, period: string, keepDays: number): boolean {
+    const used = this.used(period);
+    // Written so that a limit that is not a number (a typo in the settings) lets nobody through.
+    if (!(used < limit)) return false;
+    this.ctx.storage.kv.put("usage", { period, used: used + 1 });
+    void this.ctx.storage.setAlarm(Date.now() + keepDays * DAY_MS);
     return true;
+  }
+
+  giveBack(period: string): void {
+    const used = this.used(period);
+    if (used > 0) this.ctx.storage.kv.put("usage", { period, used: used - 1 });
+  }
+
+  async alarm(): Promise<void> {
+    await this.ctx.storage.deleteAll();
+  }
+}
+
+interface Counter {
+  /** Name of the DailyUsage object. Invite codes have no colon, so the other names cannot clash with them. */
+  name: string;
+  period: string;
+  limit: number;
+  keepDays: number;
+  /** What the page is told when the limit is used up. */
+  error: string;
+  status: number;
+}
+
+const usage = (env: Env, c: Counter) => env.USAGE.get(env.USAGE.idFromName(c.name));
+const remaining = (env: Env, c: Counter) => usage(env, c).remaining(c.limit, c.period);
+
+const inviteCounter = (env: Env, code: string): Counter => ({
+  name: code,
+  period: today(),
+  limit: Number(env.DAILY_LIMIT),
+  keepDays: 3,
+  error: "daily_limit",
+  status: 429,
+});
+
+const visitorCounter = (env: Env, id: string): Counter => ({
+  name: `visitor:${id}`,
+  period: "ever",
+  limit: Number(env.FREE_LIMIT),
+  keepDays: 365,
+  error: "free_used",
+  status: 402,
+});
+
+/** One home or phone gets a whole IPv6 /64, so its addresses count as one. */
+function network(ip: string): string {
+  if (!ip.includes(":")) return ip;
+  return [...ip.split("::")[0].split(":"), "0", "0", "0", "0"].slice(0, 4).join(":");
+}
+
+async function ipCounter(env: Env, request: Request): Promise<Counter> {
+  const text = new TextEncoder();
+  const secret = await crypto.subtle.importKey("raw", text.encode(env.TURNSTILE_SECRET_KEY), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  // Object names stay readable in Cloudflare, so the address itself must not be one.
+  const mac = await crypto.subtle.sign("HMAC", secret, text.encode(network(request.headers.get("CF-Connecting-IP") ?? "")));
+  const hash = [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return { name: `ip:${hash}`, period: today(), limit: Number(env.IP_DAILY_LIMIT), keepDays: 3, error: "ip_limit", status: 429 };
+}
+
+/** The money brake: everybody together, failed readings included. */
+const totalCounters = (env: Env): Counter[] => [
+  { name: "all:day", period: today(), limit: Number(env.TOTAL_DAILY_LIMIT), keepDays: 3, error: "busy", status: 503 },
+  { name: "all:month", period: thisMonth(), limit: Number(env.TOTAL_MONTHLY_LIMIT), keepDays: 62, error: "busy", status: 503 },
+];
+
+/** Counts the reading in every counter, or in none and returns the one that is used up. */
+async function takeAll(env: Env, counters: Counter[]): Promise<Counter | null> {
+  for (const [i, c] of counters.entries()) {
+    if (await usage(env, c).take(c.limit, c.period, c.keepDays)) continue;
+    for (const taken of counters.slice(0, i)) await usage(env, taken).giveBack(taken.period);
+    return c;
+  }
+  return null;
+}
+
+async function isHuman(env: Env, token: string | null, ip: string | null): Promise<boolean> {
+  if (!env.TURNSTILE_SECRET_KEY) {
+    console.log(JSON.stringify({ turnstile: "TURNSTILE_SECRET_KEY is not set" }));
+    return false;
+  }
+  if (!token) return false;
+  try {
+    const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ secret: env.TURNSTILE_SECRET_KEY, response: token, ...(ip ? { remoteip: ip } : {}) }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    const answer = (await res.json()) as { success?: boolean; "error-codes"?: string[] };
+    if (answer.success !== true) console.log(JSON.stringify({ turnstile: answer["error-codes"] ?? "refused" }));
+    return answer.success === true;
+  } catch (err) {
+    console.log(JSON.stringify({ turnstile: String(err) }));
+    return false;
   }
 }
 
@@ -78,22 +196,50 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     const path = new URL(request.url).pathname;
 
+    const invited = request.headers.has("Authorization");
     const code = bearer(request);
     const name = code ? await env.KV.get(`code:${code}`) : null;
-    if (!code || name === null) return json({ error: "invalid_code" }, 401);
-
-    const usage = env.USAGE.get(env.USAGE.idFromName(code));
-    const limit = Number(env.DAILY_LIMIT || 20);
+    if (invited && (!code || name === null)) return json({ error: "invalid_code" }, 401);
+    const visitor = visitorId(request);
+    const person = code ? inviteCounter(env, code) : visitor ? visitorCounter(env, visitor) : null;
 
     if (request.method === "GET" && path === "/api/me") {
-      return json({ name, remaining: await usage.remaining(limit) });
+      if (code) return json({ name, remaining: await remaining(env, person!) });
+      return json({ remaining: person ? await remaining(env, person) : Number(env.FREE_LIMIT), siteKey: env.TURNSTILE_SITE_KEY });
     }
 
     if (request.method === "POST" && path === "/api/recognize") {
-      if ((await usage.remaining(limit)) <= 0) return json({ error: "daily_limit" }, 429);
+      if (!person) return json({ error: "bad_visitor" }, 400);
+      if ((await remaining(env, person)) <= 0) return json({ error: person.error }, person.status);
+      // The size and the robot check come before the body, because big ones could use up the memory shared with other readings.
+      const size = Number(request.headers.get("Content-Length"));
+      if (!(size > 0 && size <= MAX_BODY_BYTES)) return json({ error: "bad_image" }, 413);
+      if (!code && !(await isHuman(env, request.headers.get("X-Turnstile"), request.headers.get("CF-Connecting-IP")))) {
+        return json({ error: "robot_check" }, 403);
+      }
       const images = readImages(await request.json().catch(() => null));
       if (!images) return json({ error: "bad_image" }, 400);
-      if (!(await usage.take(limit))) return json({ error: "daily_limit" }, 429);
+      const full = await takeAll(env, [person, ...(code ? [] : [await ipCounter(env, request)]), ...totalCounters(env)]);
+      if (full) {
+        console.log(JSON.stringify({ limit: full.name.startsWith("all:") ? full.name : full.error }));
+        return json({ error: full.error }, full.status);
+      }
+      const who = name ?? "visitor";
+      let settled = false;
+      const giveBack = async () => {
+        if (settled) return;
+        settled = true;
+        await usage(env, person).giveBack(person.period);
+      };
+      // A phone that locks or loses signal ends the request, and the code after the model call may never run.
+      request.signal.addEventListener("abort", () => waitUntil(giveBack()));
+      if (request.signal.aborted) {
+        await giveBack();
+        return json({ error: "left" }, 499);
+      }
+      let spent: Spent | null = null;
+      const log = (outcome: object) =>
+        console.log(JSON.stringify({ who, model: env.MODEL, crops: images.crops.length, cost: spent?.costUsd, tokens: spent?.outputTokens, seconds: spent?.seconds, ...outcome }));
       try {
         const result = await recognizeWithModel(
           env.OPENROUTER_API_KEY,
@@ -101,12 +247,20 @@ export default {
           images.image,
           images.crops,
           "https://zahrajnoty.cz/",
+          env.REASONING_EFFORT,
+          (s) => (spent = s),
+          PROVIDERS,
         );
-        console.log(JSON.stringify({ who: name, model: result.model, crops: images.crops.length, cost: result.costUsd, tokens: result.outputTokens, seconds: result.seconds }));
-        return json({ ...result, remaining: await usage.remaining(limit) });
+        settled = true;
+        log({});
+        return json({ ...result, remaining: await remaining(env, person) });
       } catch (err) {
-        console.log(JSON.stringify({ who: name, error: String(err) }));
-        return json({ error: "model_failed", message: err instanceof Error ? err.message : String(err) }, 502);
+        await giveBack();
+        log({ error: String(err) });
+        if (err instanceof BudgetError) return json({ error: "busy" }, 503);
+        if (err instanceof NoNotesError) return json({ error: "no_notes" }, 422);
+        if (err instanceof TooLongError) return json({ error: "too_long" }, 422);
+        return json({ error: "model_failed" }, 502);
       }
     }
 

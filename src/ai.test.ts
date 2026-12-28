@@ -58,5 +58,7 @@ describe("crops", () => {
     expect(cropScale(464)).toBeCloseTo(1600 / 464);
     expect(cropScale(200)).toBe(4);
     expect(cropScale(3000)).toBe(1);
+    expect(cropScale(4000)).toBe(1);
+    expect(cropScale(8000)).toBe(0.5);
   });
 });
