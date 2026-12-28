@@ -1,3 +1,4 @@
+import { pulses, suggestChords } from "./chords";
 import * as Tone from "tone";
 import { timeline, loopEnd, type Melody, type MelodyNote } from "./melody";
 
@@ -31,6 +32,8 @@ export interface PlayOptions {
   instrument: InstrumentId;
   countIn: boolean;
   loop: boolean;
+  accompaniment: boolean;
+  chords?: (string | null)[];
   repeats: boolean;
   fromMeasure: number;
   toMeasure: number;
@@ -52,7 +55,7 @@ function startAudio(): Promise<void> {
 }
 
 export class Player {
-  private voices = new Map<InstrumentId, Promise<Tone.Sampler>>();
+  private voices = new Map<InstrumentId | "backing", Promise<Tone.Sampler>>();
   private click: Tone.MembraneSynth | null = null;
   private events: PlayerEvents = {};
   private playing = false;
@@ -67,8 +70,8 @@ export class Player {
     return this.playing;
   }
 
-  private voice(id: InstrumentId): Promise<Tone.Sampler> {
-    const cached = this.voices.get(id);
+  private voice(id: InstrumentId, slot: InstrumentId | "backing" = id): Promise<Tone.Sampler> {
+    const cached = this.voices.get(slot);
     if (cached) return cached;
     const v = new Promise<Tone.Sampler>((resolve, reject) => {
       const sampler = new Tone.Sampler({
@@ -83,8 +86,8 @@ export class Player {
       }).toDestination();
     });
     // After reset() a newer load may hold this id; a late failure must not evict it.
-    v.catch(() => this.voices.get(id) === v && this.voices.delete(id));
-    this.voices.set(id, v);
+    v.catch(() => this.voices.get(slot) === v && this.voices.delete(slot));
+    this.voices.set(slot, v);
     return v;
   }
 
@@ -104,9 +107,13 @@ export class Player {
     const run = this.run;
     this.playing = true;
     let v: Tone.Sampler;
+    let backing: Tone.Sampler | undefined;
     try {
       await startAudio();
-      v = await this.voice(opts.instrument);
+      [v, backing] = await Promise.all([
+        this.voice(opts.instrument),
+        opts.accompaniment ? this.voice("piano", "backing") : undefined,
+      ]);
     } catch (err) {
       if (run === this.run) this.playing = false;
       throw err;
@@ -123,7 +130,7 @@ export class Player {
     transport.bpm.value = opts.tempo;
     const quarter = 60 / opts.tempo;
 
-    const { notes, length: sectionEnd } = timeline(melody, opts.fromMeasure, opts.toMeasure, opts.repeats);
+    const { notes, bars, length: sectionEnd } = timeline(melody, opts.fromMeasure, opts.toMeasure, opts.repeats);
     const beatLength = 4 / melody.beatType;
     const countInLength = opts.countIn ? melody.beatsPerMeasure * beatLength : 0;
     const end = opts.loop ? loopEnd(notes, 0, sectionEnd, beatLength) : sectionEnd;
@@ -134,6 +141,16 @@ export class Player {
           click.triggerAttackRelease(b === 0 ? "C3" : "G2", "32n", time);
           Tone.getDraw().schedule(() => this.events.onCountIn?.(b + 1), time);
         }, b * beatLength * quarter);
+      }
+    }
+
+    if (backing) {
+      for (const event of pulses(bars, opts.chords ?? suggestChords(melody), opts.transpose, melody.beatType)) {
+        if (event.start >= end) continue;
+        const frequencies = event.pitches.map(pitch => Tone.Frequency(pitch, "midi").toFrequency());
+        transport.schedule(time => {
+          backing.triggerAttackRelease(frequencies, Math.min(event.duration, end - event.start) * quarter, time, event.velocity);
+        }, (countInLength + event.start) * quarter);
       }
     }
 

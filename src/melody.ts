@@ -295,6 +295,7 @@ export function timeline(m: Melody, from: number, to: number, repeats: boolean) 
   from = Math.max(0, Math.min(from, m.measureCount - 1));
   to = Math.max(from, Math.min(to, m.measureCount - 1));
   const notes: (MelodyNote & { index: number })[] = [];
+  const bars: Pick<MelodyNote, "measure" | "start" | "duration">[] = [];
   const byMeasure = m.measureStarts.map(() => [] as number[]);
   m.notes.forEach((n, i) => byMeasure[n.measure].push(i));
   let length = 0;
@@ -302,6 +303,8 @@ export function timeline(m: Melody, from: number, to: number, repeats: boolean) 
     const offset = m.measureStarts[start] ?? m.length;
     const stop = m.measureStarts[end] ?? m.length;
     for (let i = start; i < end; i++) {
+      const startTime = m.measureStarts[i];
+      bars.push({ measure: i, start: length + startTime - offset, duration: (m.measureStarts[i+1] ?? m.length) - startTime });
       for (const index of byMeasure[i]) {
         const n = m.notes[index];
         notes.push({ ...n, index, start: length + n.start - offset, duration: Math.min(n.duration, stop - n.start) });
@@ -327,5 +330,5 @@ export function timeline(m: Melody, from: number, to: number, repeats: boolean) 
     }
   }
   append(next, to + 1);
-  return { notes, length };
+  return { notes, bars, length };
 }
