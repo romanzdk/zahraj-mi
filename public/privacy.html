@@ -96,7 +96,7 @@
           <li>a ten na model GPT od <a href="https://openai.com/policies/row-privacy-policy/">OpenAI</a> (USA), případně na stejný model v cloudu <a href="https://privacy.microsoft.com/privacystatement">Microsoft Azure</a>.</li>
         </ol>
         <p>
-          Aplikace obrázek nikde neukládá. U OpenRouter si žádá jen poskytovatele s nulovým uchováváním dat (zero data retention)
+          Server aplikace obrázek neukládá; jen tvůj prohlížeč si k uložené písni nechá malý náhled. U OpenRouter si žádá jen poskytovatele s nulovým uchováváním dat (zero data retention)
           a bez použití dat k tréninku. OpenRouter podle svých zásad drží obrázky jen po dobu předání, kromě ochrany proti zneužití,
           zabezpečení, účtování a zákonných povinností; i poskytovatel modelu může kvůli odhalení zneužití vstup krátce uchovat.
           Proto foť jen noty, ne lidi ani dokumenty. Ukázka a soubory MusicXML se nikam neposílají.
@@ -123,7 +123,7 @@
 
         <h2>Co zůstává ve tvém prohlížeči</h2>
         <p>
-          Do úložiště prohlížeče (localStorage) aplikace ukládá jazyk, barevný motiv, uložené písně, náhodné číslo
+          Do úložiště prohlížeče (localStorage) aplikace ukládá jazyk, barevný motiv, uložené písně s malým náhledem fotky, náhodné číslo
           pro počítání písniček, kód pozvánky a to, že jsi klikl(a) na „Chci další“. Na server aplikace jde jen náhodné číslo
           nebo kód pozvánky; vše smažeš vymazáním dat webu v prohlížeči.
         </p>
@@ -157,7 +157,7 @@
           Visits are counted by <a href="https://www.goatcounter.com/help/privacy">GoatCounter</a> (run by Martin Tournoij, Ireland;
           servers in Germany and Finland). It does not store IP addresses or anything on your device (no cookies). It keeps your IP
           address and browser details in memory for at most 8 hours to recognise a repeat visit. It stores only totals: page,
-          browser, system, approximate country, language and screen width. It also counts how often notes were read successfully
+          browser, system, approximate country, language and screen width. It also counts how often notes were read successfully,
           how often a melody was played (the example separately) and how many people clicked “I want more”; no images, notes or song names are sent.
         </p>
         <p>Purpose: knowing how many people use the app and whether reading and playback work for them. Legal basis: legitimate interest (GDPR Art. 6(1)(f)).</p>
@@ -170,7 +170,7 @@
           <li>which passes it to a GPT model by <a href="https://openai.com/policies/row-privacy-policy/">OpenAI</a> (USA), or to the same model in the <a href="https://privacy.microsoft.com/privacystatement">Microsoft Azure</a> cloud.</li>
         </ol>
         <p>
-          The app does not store the image anywhere. It asks OpenRouter for zero-data-retention providers only, with no use of
+          The app's server does not store the image; only your browser keeps a small thumbnail with the saved song. It asks OpenRouter for zero-data-retention providers only, with no use of
           the data for training. Per its policy, OpenRouter keeps images only while routing the request, except for abuse
           prevention, security, billing and legal duties; the model provider may also keep the input briefly to detect abuse.
           So photograph only the notes, not people or documents. The example and MusicXML files are not sent anywhere.
@@ -197,7 +197,7 @@
 
         <h2>What stays in your browser</h2>
         <p>
-          The app keeps your language, colour theme, saved songs, the random number for counting songs, the
+          The app keeps your language, colour theme, saved songs with a small thumbnail of the photo, the random number for counting songs, the
           invite code and whether you clicked “I want more” in browser storage (localStorage). Only the random number or the
           invite code goes to the app's server; clear the site data in your browser to delete everything.
         </p>
