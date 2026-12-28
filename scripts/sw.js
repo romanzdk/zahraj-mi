@@ -1,8 +1,8 @@
-// The Vite build supplies CACHE and FILES relative to this worker's scope.
+// The Vite build supplies CACHE, FILES and SAMPLES relative to this worker's scope.
 const prefix = "zahraj-mi:" + self.registration.scope + ":";
 const name = prefix + CACHE;
-const urls = new Set(FILES.map(file => new URL(file, self.registration.scope).href));
-const samples = new URL("samples/", self.registration.scope).href;
+const urls = new Set([...FILES, ...SAMPLES].map(file => new URL(file, self.registration.scope).href));
+
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(name).then(cache => cache.addAll(
@@ -30,18 +30,19 @@ self.addEventListener("fetch", event => {
     event.respondWith(fetch(request).catch(async () => (await caches.open(name)).match("index.html")));
     return;
   }
-  if (!urls.has(url.href) && !(url.href.startsWith(samples) && url.pathname.endsWith(".mp3"))) return;
+  url.search = "";
+  url.hash = "";
+  if (!urls.has(url.href)) return;
 
-  const cache = caches.open(name);
-  // A module request can send Origin even when the same-origin precache request did not.
-  const cached = cache.then(store => store.match(request, { ignoreVary: true }));
-  const network = fetch(request);
-  event.waitUntil((async () => {
-    const response = await network;
+  event.respondWith((async () => {
+    const cache = await caches.open(name);
+    // Module requests can send Origin even when precache requests did not.
+    const hit = await cache.match(url.href, { ignoreVary: true });
+    if (hit) return hit;
+    const response = await fetch(url.href);
     if (response.status === 200 && response.type === "basic" && !response.redirected) {
-      const copy = response.clone();
-      await (await cache).put(request, copy);
+      await cache.put(url.href, response.clone()).catch(() => {});
     }
-  })().catch(() => {}));
-  event.respondWith(cached.then(hit => hit || network));
+    return response;
+  })());
 });

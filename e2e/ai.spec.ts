@@ -372,8 +372,8 @@ test("a file that is not a picture is refused before anything is sent", async ({
   const seen = await mockWorker(page, free(3), [read(2)]);
   await openCzech(page);
   await page.locator("#file-input").setInputFiles({ name: "x.png", mimeType: "image/png", buffer: Buffer.from("nope") });
-  await page.locator("#recognize-button").click();
   await expect(page.locator("#status.error")).toContainText("neumím otevřít");
+  await expect(page.locator("#recognize-button")).toBeHidden();
   expect(seen.reads).toHaveLength(0);
 });
 

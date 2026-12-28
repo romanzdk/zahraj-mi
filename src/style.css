@@ -4,6 +4,7 @@
   --text: #1d2321;
   --muted: #5d6763;
   --border: #e4ddd2;
+  --control-border: #6b7675;
   --accent: #1f5f5b;
   --accent-text: #ffffff;
   --accent-soft: #e3efed;
@@ -21,6 +22,7 @@
   --text: #e9eeec;
   --muted: #a3aeaa;
   --border: #34403d;
+  --control-border: #859693;
   --accent: #5fb3aa;
   --accent-text: #0d1615;
   --accent-soft: #233532;
@@ -93,7 +95,7 @@ footer {
   display: inline-flex;
   gap: 2px;
   padding: 3px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 999px;
   background: var(--surface);
 }
@@ -249,7 +251,7 @@ footer {
 }
 
 .dropzone {
-  border: 2px dashed var(--border);
+  border: 2px dashed var(--control-border);
   border-radius: var(--radius);
   padding: 28px 16px;
   text-align: center;
@@ -310,7 +312,7 @@ footer {
   gap: 8px;
   min-height: 44px;
   padding: 8px 18px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 12px;
   background: var(--surface);
   color: var(--text);
@@ -354,8 +356,8 @@ footer {
 }
 
 .btn.small {
-  min-height: 36px;
-  min-width: 40px;
+  min-height: 44px;
+  min-width: 44px;
   padding: 4px 10px;
 }
 
@@ -501,7 +503,7 @@ select:focus-visible {
   flex: 1;
   min-height: 36px;
   padding: 4px 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 8px;
   background: var(--surface);
   color: var(--text);
@@ -614,9 +616,9 @@ select:focus-visible {
 #editor select,
 .controls select,
 .controls input[type="number"] {
-  min-height: 40px;
+  min-height: 44px;
   padding: 6px 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 10px;
   background: var(--surface);
   color: var(--text);
@@ -643,6 +645,7 @@ select:focus-visible {
 }
 
 .check {
+  min-height: 44px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1069,7 +1072,7 @@ label.link:focus-within {
 
 #chords select, #lyrics, #share-link {
   min-height: 44px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 10px;
   font: inherit;
   font-size: 1rem;
@@ -1113,7 +1116,9 @@ dialog::backdrop {
 
 #qr {
   display: block;
-  width: min(100%, 26rem);
+  width: min(100%, 260px);
+  height: auto;
+  aspect-ratio: 1;
   margin: 12px auto;
   image-rendering: pixelated;
 }
@@ -1171,7 +1176,7 @@ dialog::backdrop {
   min-height: 44px;
   color: var(--accent);
   background: var(--surface-2);
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 12px;
   font: inherit;
   font-size: .925rem;

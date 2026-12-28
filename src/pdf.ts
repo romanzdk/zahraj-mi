@@ -1,9 +1,11 @@
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
 export const maxPages = 4;
+export class PdfSizeLimit extends Error {}
 export class PageLimit extends Error {}
 
 export async function pdfPages(file: File): Promise<Blob[]> {
+  if (file.size > 20 * 1024 ** 2) throw new PdfSizeLimit();
   const pdf = await import("pdfjs-dist");
   pdf.GlobalWorkerOptions.workerSrc = workerUrl;
   const task = pdf.getDocument({

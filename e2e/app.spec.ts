@@ -32,11 +32,22 @@ async function pitches(page: Page): Promise<number[]> {
   return (raw ?? "").split(",").filter(Boolean).map(Number);
 }
 
+test("an unavailable demo shows a localized error and allows retry", async ({ page }) => {
+  await page.route("**/demo/*.musicxml", route => route.fulfill({ status: 503 }));
+  await page.goto("./");
+  await page.locator("[data-lang=cs]").click();
+  await page.locator("#demo-button").click();
+  await expect(page.locator("#status.error")).toContainText("Ukázku se nepodařilo načíst");
+  await expect(page.locator("#demo-button")).toBeEnabled();
+  await expect(page.locator("#player-card")).toBeHidden();
+});
+
 test("demo song loads and plays", async ({ page }) => {
   await page.goto("./");
   await page.locator("[data-lang=cs]").click();
   await expect(page.locator("h1")).toHaveText("Zahraj mi");
   await page.locator("#demo-button").click();
+  await expect(page.locator("#play-button")).toBeFocused();
   await expect(page.locator("#player-card")).toBeVisible();
   await expect(page.locator("#melody-info")).toContainText("30 not");
   await expect(page.locator("#score svg").first()).toBeVisible();
@@ -398,6 +409,13 @@ test("accompaniment, lyrics and rights-gated sharing survive a trip to another l
   await expect(page.locator("#share-link")).toBeHidden();
   await page.locator("#rights").check();
   await expect(page.locator("#qr")).toBeVisible();
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 812 });
+    await expect.poll(() => page.locator("#qr").evaluate(canvas => {
+      const dialog = canvas.closest("dialog")!;
+      return dialog.scrollWidth <= dialog.clientWidth && canvas.clientWidth <= 260;
+    })).toBe(true);
+  }
   const link = await page.locator("#share-link").inputValue();
   expect(link).toContain("#s=");
   await page.locator("#rights").uncheck();
@@ -465,8 +483,13 @@ test("folk songs open offline with score, lyrics and piano without AI", async ({
     await context.setOffline(true);
     await page.reload();
     await expect(page.locator("#offline")).toBeVisible();
+    expect(await page.evaluate(async () => {
+      const sample = await fetch("./samples/piano/C3.mp3?version=123");
+      return sample.ok && !(await caches.match("./samples/piano/C3.mp3?version=123"));
+    })).toBe(true);
   }
   await page.locator('[data-song="skakal-pes"]').click();
+  await expect(page.locator("#play-button")).toBeFocused();
   await expect(page.locator("#score svg").first()).toBeVisible();
   await expect(page.locator("#lyrics")).toHaveValue(/Skákal pes přes oves/);
   await expect(page.locator("#tempo")).toHaveValue("100");

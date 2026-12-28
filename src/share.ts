@@ -77,4 +77,6 @@ export async function drawQr(canvas: HTMLCanvasElement, link: string) {
   if (link.length > 2953) throw new RangeError();
   const { toCanvas } = await import("qrcode");
   await toCanvas(canvas, link, { errorCorrectionLevel: "L", scale: 5, margin: 4 });
+  canvas.style.removeProperty("width");
+  canvas.style.removeProperty("height");
 }
