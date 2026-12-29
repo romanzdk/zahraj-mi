@@ -89,6 +89,46 @@ export const welcome = (lang: Lang, songs: number): Mail =>
         },
   );
 
+export const paymentConfirmed = (lang: Lang, purchase: string): Mail =>
+  message(
+    lang,
+    lang === "cs"
+      ? {
+          subject: "Děkujeme za nákup v aplikaci Zahraj noty",
+          title: "Platba proběhla",
+          copy: `Nákup je připravený k použití: ${purchase}. Doklad ti pošle Stripe. Kdyby něco nesedělo, napiš mi.`,
+          button: "Otevřít účet",
+          url: `${HOME}#ucet`,
+        }
+      : {
+          subject: "Thank you for your purchase in Zahraj noty",
+          title: "Payment received",
+          copy: `Your purchase is ready to use: ${purchase}. Stripe sends you the receipt. If anything is wrong, write to me.`,
+          button: "Open the account",
+          url: `${HOME}#ucet`,
+        },
+  );
+
+export const subscriptionCancelled = (lang: Lang): Mail =>
+  message(
+    lang,
+    lang === "cs"
+      ? {
+          subject: "Předplatné aplikace Zahraj noty skončilo",
+          title: "Předplatné skončilo",
+          copy: "Další platba se nestrhne. Koupené písničky z balíčku ti zůstávají a lidové písničky můžeš dál přehrávat zdarma.",
+          button: "Otevřít aplikaci",
+          url: HOME,
+        }
+      : {
+          subject: "Your Zahraj noty subscription has ended",
+          title: "Your subscription has ended",
+          copy: "You will not be charged again. Songs left from a pack stay yours, and the folk songs keep playing for free.",
+          button: "Open the app",
+          url: HOME,
+        },
+  );
+
 export async function send(key: string, to: string, mail: Mail): Promise<void> {
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",

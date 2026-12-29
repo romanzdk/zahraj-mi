@@ -16,6 +16,8 @@ APP_ORIGIN = "https://zahrajnoty.cz"
 ACCOUNT_LIMIT = "3"
 # Resend gives 100 e-mails a day to all apps of one account together.
 MAIL_DAILY_LIMIT = "40"
+# Selling songs; see docs/payments-setup.md before turning it on.
+PAYMENTS_ENABLED = "false"
 ALLOWED_ORIGINS = "https://zahrajnoty.cz,https://romanzdk.github.io,http://localhost:5173,http://localhost:4173"
 MODEL = "openai/gpt-6.2-sol"
 REASONING_EFFORT = "low"
@@ -53,4 +55,5 @@ tag = "v1"
 new_sqlite_classes = ["DailyUsage"]
 
 # Secrets, not committed: npx wrangler secret put OPENROUTER_API_KEY (TURNSTILE_SECRET_KEY,
-# and for accounts SESSION_SECRET, RESEND_API_KEY, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET)
+# and for accounts SESSION_SECRET, RESEND_API_KEY, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET;
+# for payments the STRIPE_ ones listed in docs/payments-setup.md)

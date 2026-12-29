@@ -221,6 +221,38 @@ describe("reading without an invite", () => {
       expect(await allows("https://other.example")).toBeNull();
     });
 
+    it("reads from a pack after the free songs, charging only what was read, and lets a school share its limit", async () => {
+      const { db, sql } = database(["0001_accounts.sql", "0002_billing.sql"]);
+      sql.exec("INSERT INTO users (id, email, created_at, credits) VALUES ('u', 'a@example.org', 1, 1)");
+      sql.prepare("INSERT INTO sessions VALUES (?, 'u', 9999999999)").run(createHash("sha256").update("t:secret").digest("base64url"));
+      const e = signedIn({ DB: db, PAYMENTS_ENABLED: "true", ACCOUNT_LIMIT: "1", IP_DAILY_LIMIT: "1", TOTAL_DAILY_LIMIT: "100" });
+      const credits = () => sql.prepare("SELECT credits FROM users").get()?.credits;
+      stubServices();
+      expect(await meAs(e, headers)).toMatchObject({ account: true, remaining: 2 });
+      expect(await (await readAs(e)).json()).toMatchObject({ remaining: 1 });
+      expect(credits()).toBe(1);
+      stubServices(() => new Response("{}", { status: 500 }));
+      expect((await readAs(e)).status).toBe(502);
+      expect(credits()).toBe(1);
+      stubServices();
+      expect(await (await readAs(e)).json()).toMatchObject({ remaining: 0 });
+      expect(credits()).toBe(0);
+      expect((await readAs(e)).status).toBe(402);
+
+      sql.exec("UPDATE users SET credits = 5, plan = 'sub_school_yearly', subscription_status = 'active', subscription_period_end = 9999999999");
+      expect(await meAs(e, headers)).toMatchObject({ daily: true, remaining: 30 });
+      for (let i = 0; i < 30; i++) expect((await readAs(e)).status).toBe(200);
+      const over = await readAs(e);
+      expect([over.status, await over.json()]).toEqual([429, { error: "plan_limit" }]);
+      expect(credits()).toBe(5);
+    });
+
+    it("lets Stripe in without an origin, but nobody else", async () => {
+      const post = async (path: string) => (await worker.fetch(req(path, { method: "POST" }), signedIn())).status;
+      expect(await post("/api/billing/webhook")).toBe(503);
+      expect(await post("/api/billing/checkout")).toBe(403);
+    });
+
     it("sends sign-in mails only from the site and to people", async () => {
       stubServices();
       const e = signedIn({ RESEND_API_KEY: "key" });

@@ -1082,6 +1082,11 @@ dialog::backdrop {
 }
 #account-login .btn { width: 100%; }
 #account-status:empty { display: none; }
+#account-orders h3 { margin-bottom: 8px; }
+#account-orders label { font-weight: 400; }
+#account-offers { display: grid; gap: 10px; margin-block: 12px; }
+#account-plan { font-weight: 600; }
+#account-plan:empty { display: none; }
 #account-status.error { font-weight: 600; }
 #account-sent:not([hidden]) ~ #ai-box,
 #account-confirm:not([hidden]) ~ #ai-box { display: none; }

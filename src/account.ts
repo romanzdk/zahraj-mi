@@ -1,10 +1,20 @@
 // Optional sign-in: a link by e-mail or Google. The session is a cookie of the Worker, which scripts cannot read.
 import { AiError, API, call, checkAccess } from "./ai";
 import { getLang, t, type Key } from "./i18n";
+import { cost, label, tiers, type PaidPlan, type Plan } from "../worker/src/pricing";
 import { humanToken } from "./turnstile";
 
 /** Set where the Worker has its accounts ready and runs on the same site as the page. */
 export const ACCOUNTS = import.meta.env.VITE_AUTH_ENABLED === "true";
+export const PAYMENTS = ACCOUNTS && import.meta.env.VITE_PAYMENTS_ENABLED === "true";
+
+interface Purchases {
+  plan: PaidPlan | null;
+  credits: number;
+  customer: boolean;
+  subscribed: boolean;
+  unpaid: boolean;
+}
 
 const HINT_KEY = "signedIn";
 const RESEND_S = 60;
@@ -16,6 +26,8 @@ const ERRORS: Partial<Record<string, Key>> = {
   rate_limit: "account.rateLimit",
   mail_busy: "account.mailBusy",
   bad_link: "account.badLink",
+  already_subscribed: "account.alreadySubscribed",
+  payments_not_configured: "account.payFailed",
 };
 
 /** How the Worker says on the way back from Google that nobody was signed in. */
@@ -105,8 +117,38 @@ export function setupAccount(onChange: () => void): () => void {
     }
   }
 
-  const post = (path: string, body: object = {}, headers: Record<string, string> = {}) =>
-    call(`/api/auth/${path}`, { "Content-Type": "application/json", ...headers }, { method: "POST", body: JSON.stringify(body) });
+  const post = <T = unknown>(path: string, body: object = {}, headers: Record<string, string> = {}) =>
+    call<T>(`/api/${path}`, { "Content-Type": "application/json", ...headers }, { method: "POST", body: JSON.stringify(body) });
+
+  function renderPurchases(p: Purchases): void {
+    const lang = getLang();
+    const owned = [
+      ...(p.plan ? [label(p.plan, lang)] : []),
+      ...(p.credits ? [t("account.credits", { n: p.credits })] : []),
+      ...(p.unpaid ? [t("account.unpaid")] : []),
+    ];
+    get("plan").textContent = owned.join(" · ");
+    get("portal").hidden = !p.customer;
+    get("offers").replaceChildren(
+      ...(Object.keys(tiers) as Plan[])
+        .filter((plan) => plan !== "free" && !(p.subscribed && plan !== "pack_20"))
+        .map((plan) => {
+          const button = document.createElement("button");
+          button.type = "submit";
+          button.className = "btn";
+          button.value = plan;
+          button.textContent = `${label(plan, lang)} · ${cost(plan, lang)}`;
+          return button;
+        }),
+    );
+    get("orders").hidden = false;
+  }
+
+  const toStripe = (path: string, body: object = {}) =>
+    run(async () => {
+      const { url } = await post<{ url: string }>(`billing/${path}`, body);
+      location.assign(url);
+    });
 
   /** Asks the server who is signed in; shows it, or leaves the form as it is. */
   async function refresh(): Promise<void> {
@@ -114,6 +156,8 @@ export function setupAccount(onChange: () => void): () => void {
       if (err instanceof AiError && err.code === "unauthorized") return null;
       throw err;
     });
+    // Without the payments the account still works, at least for signing out.
+    if (user && PAYMENTS) await call<Purchases>("/api/billing/me", {}).then(renderPurchases).catch(console.error);
     setUser(user);
     if (user) show("details");
     else if (view === "details") show("login");
@@ -141,7 +185,7 @@ export function setupAccount(onChange: () => void): () => void {
     run(async () => {
       const { siteKey } = await checkAccess(null);
       const human = await humanToken(get("turnstile"), siteKey ?? "", getLang(), () => setText(status, "ai.confirmHuman"));
-      await post("magic-link", { email: email.value, lang: getLang() }, { "X-Turnstile": human });
+      await post("auth/magic-link", { email: email.value, lang: getLang() }, { "X-Turnstile": human });
       get("sent-to").textContent = email.value.trim();
       show("sent");
       get("title").focus();
@@ -158,7 +202,7 @@ export function setupAccount(onChange: () => void): () => void {
     const { hash } = location;
     const link = /^#prihlaseni=([\w-]+)$/.exec(hash);
     const failure = RETURNS[hash];
-    if (!link && !failure && hash !== "#ucet") return;
+    if (!link && !failure && hash !== "#ucet" && hash !== "#zaplaceno") return;
     // The token must not stay in the history or in a copied address.
     history.replaceState(null, "", location.pathname + location.search);
     if (link) {
@@ -166,7 +210,14 @@ export function setupAccount(onChange: () => void): () => void {
       show("confirm");
     } else if (failure) show("login", failure, true);
     if (!dialog.open) dialog.showModal();
-    if (!link && !failure) void run(refresh);
+    if (link || failure) return;
+    void run(async () => {
+      await refresh();
+      if (hash === "#zaplaceno" && signedIn) {
+        setText(status, "account.paid");
+        onChange();
+      }
+    });
   }
 
   open.hidden = false;
@@ -184,17 +235,23 @@ export function setupAccount(onChange: () => void): () => void {
   });
   get("finish").addEventListener("click", () =>
     void run(async () => {
-      await post("verify", { token, lang: getLang() });
+      await post("auth/verify", { token, lang: getLang() });
       await refresh();
     }),
   );
   get("logout").addEventListener("click", () =>
     void run(async () => {
-      await post("logout");
+      await post("auth/logout");
       setUser(null);
       show("login", "account.signedOut");
     }),
   );
+  get<HTMLFormElement>("orders").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const plan = (e.submitter as HTMLButtonElement).value;
+    void toStripe("checkout", { plan, immediate: get<HTMLInputElement>("immediate").checked, lang: getLang() });
+  });
+  get("portal").addEventListener("click", () => void toStripe("portal"));
   // The link usually opens in another tab; the photo waits in this one.
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && view === "sent") void run(refresh);

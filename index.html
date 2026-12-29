@@ -113,6 +113,14 @@
       <div id="account-details" hidden>
         <p><span data-i18n="account.signedInAs"></span> <strong id="account-user"></strong></p>
         <p class="muted" data-i18n="account.localSongs"></p>
+        <p id="account-plan"></p>
+        <form id="account-orders" hidden>
+          <h3 data-i18n="account.buy"></h3>
+          <label><input type="checkbox" id="account-immediate" required /> <span data-i18n="account.immediate"></span></label>
+          <p><a class="underlined" href="podminky.html" target="_blank" rel="noopener" data-i18n="footer.terms"></a></p>
+          <div id="account-offers"></div>
+        </form>
+        <button type="button" class="btn" id="account-portal" data-i18n="account.portal" hidden></button>
         <button type="button" class="btn" id="account-logout" data-i18n="ai.logout"></button>
       </div>
       <div class="ai" id="ai-box">
@@ -408,6 +416,8 @@
       <div class="meta">
         <p><span data-i18n="footer.author"></span> <strong>Roman Žydyk</strong> · <a class="underlined" href="https://romanzdk.com">romanzdk.com</a></p>
         <p class="meta-links">
+          <a href="cenik.html" data-i18n="footer.pricing"></a>
+          <a href="podminky.html" data-i18n="footer.terms"></a>
           <a href="privacy.html" data-i18n="footer.privacyLink"></a>
           <a href="https://github.com/romanzdk/zahraj-mi/blob/main/THIRD_PARTY_NOTICES.md" data-i18n="footer.credits"></a>
           <a href="https://github.com/romanzdk/zahraj-mi" data-i18n="footer.source"></a>

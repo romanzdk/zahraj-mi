@@ -1,0 +1,98 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #f7f4ee;
+  color: #233633;
+  font:
+    1.05rem/1.6 system-ui,
+    sans-serif;
+}
+main {
+  width: min(94%, 70rem);
+  margin: 2rem auto 5rem;
+}
+article,
+header,
+footer,
+details,
+.note {
+  max-width: 46rem;
+  margin: 1.25rem auto;
+}
+a {
+  color: #1f5f5b;
+  text-underline-offset: 0.2em;
+}
+header a,
+h1,
+h2,
+strong {
+  color: #1f5f5b;
+}
+header a {
+  font-weight: bold;
+  text-decoration: none;
+}
+h1,
+h2 {
+  font-family: Georgia, serif;
+  line-height: 1.15;
+}
+h1 {
+  font-size: clamp(2.4rem, 6vw, 4rem);
+  margin: 0.6em 0;
+}
+h2 {
+  margin-top: 1.6em;
+}
+.plans {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 1rem;
+}
+section,
+details,
+blockquote {
+  background: white;
+  border-radius: 1rem;
+  padding: 1.25rem;
+  border: 1px solid #e4ddd2;
+}
+section {
+  display: flex;
+  flex-direction: column;
+}
+section h2 {
+  margin: 0 0 0.75rem;
+}
+section strong {
+  font-size: 1.15rem;
+}
+section a {
+  margin-top: auto;
+  background: #1f5f5b;
+  padding: 0.7rem;
+  color: white;
+  text-align: center;
+  text-decoration: none;
+  border-radius: 2rem;
+}
+summary {
+  font-weight: bold;
+  cursor: pointer;
+}
+blockquote {
+  margin: 0;
+}
+.badge {
+  display: inline-block;
+  border: 1px solid #1f5f5b;
+  border-radius: 2rem;
+  padding: 0.2rem 0.7rem;
+}
+.note {
+  border-left: 0.3rem solid #d97706;
+  padding-left: 1rem;
+}

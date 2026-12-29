@@ -1,8 +1,10 @@
 import { DurableObject, waitUntil } from "cloudflare:workers";
 import { auth, currentUser, type AccountEnv } from "./auth.ts";
+import { activePlan, billing, packBalance, paymentsOn, reserve, wallet } from "./billing.ts";
 import { NoNotesError } from "./melody.ts";
 import { network } from "./network.ts";
 import { BudgetError, recognizeWithModel, TooLongError, type Spent } from "./openrouter.ts";
+import { tiers, type SubscriptionPlan } from "./pricing.ts";
 
 export interface Env extends AccountEnv {
   OPENROUTER_API_KEY: string;
@@ -145,6 +147,15 @@ const accountCounter = (env: Env, id: string): Counter => ({
   status: 402,
 });
 
+const subscriptionCounter = (id: string, plan: SubscriptionPlan): Counter => ({
+  name: `subscription:${id}`,
+  period: today(),
+  limit: tiers[plan].daily,
+  keepDays: 3,
+  error: "plan_limit",
+  status: 429,
+});
+
 async function ipCounter(env: Env, request: Request): Promise<Counter> {
   const text = new TextEncoder();
   const secret = await crypto.subtle.importKey("raw", text.encode(env.TURNSTILE_SECRET_KEY), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -205,13 +216,13 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     const path = new URL(request.url).pathname;
 
-    if (path.startsWith("/api/auth/")) {
-      if (request.method === "POST" && !trusted) return json({ error: "origin" }, 403);
+    if (path.startsWith("/api/auth/") || path.startsWith("/api/billing/")) {
+      if (request.method === "POST" && !trusted && path !== "/api/billing/webhook") return json({ error: "origin" }, 403);
       if (path === "/api/auth/magic-link" && !(await isHuman(env, request.headers.get("X-Turnstile"), request.headers.get("CF-Connecting-IP")))) {
         return json({ error: "robot_check" }, 403);
       }
       try {
-        const res = await auth(request, env);
+        const res = await (path.startsWith("/api/auth/") ? auth : billing)(request, env);
         const headers = new Headers(res.headers);
         for (const [k, v] of Object.entries(cors)) headers.set(k, v);
         headers.set("Cache-Control", "private, no-store");
@@ -228,18 +239,25 @@ export default {
     if (invited && (!code || name === null)) return json({ error: "invalid_code" }, 401);
     const visitor = visitorId(request);
     const user = !code && trusted ? await currentUser(request, env) : null;
+    const money = user && paymentsOn(env) ? await wallet(env.DB!, user.id) : null;
+    const plan = money && activePlan(money);
+    // Songs from a pack wait until the account's free ones are used, and rest during a subscription.
+    const pack = user && !plan && money && money.credits > 0 ? user.id : null;
     const person = code ? inviteCounter(env, code)
+      : user && plan ? subscriptionCounter(user.id, plan)
       : user ? accountCounter(env, user.id)
       : visitor ? visitorCounter(env, visitor) : null;
 
+    const left = async (c: Counter) => (await remaining(env, c)) + (pack ? await packBalance(env.DB!, pack) : 0);
+
     if (request.method === "GET" && path === "/api/me") {
       if (code) return json({ name, remaining: await remaining(env, person!) });
-      return json({ remaining: person ? await remaining(env, person) : Number(env.FREE_LIMIT), siteKey: env.TURNSTILE_SITE_KEY, ...(user ? { account: true } : {}) });
+      return json({ remaining: person ? await left(person) : Number(env.FREE_LIMIT), siteKey: env.TURNSTILE_SITE_KEY, ...(user ? { account: true } : {}), ...(plan ? { daily: true } : {}) });
     }
 
     if (request.method === "POST" && path === "/api/recognize") {
       if (!person) return json({ error: "bad_visitor" }, 400);
-      if ((await remaining(env, person)) <= 0) return json({ error: person.error }, person.status);
+      if ((await left(person)) <= 0) return json({ error: person.error }, person.status);
       // The size and the robot check come before the body, because big ones could use up the memory shared with other readings.
       const size = Number(request.headers.get("Content-Length"));
       if (!(size > 0 && size <= MAX_BODY_BYTES)) return json({ error: "bad_image" }, 413);
@@ -248,8 +266,17 @@ export default {
       }
       const images = readImages(await request.json().catch(() => null));
       if (!images) return json({ error: "bad_image" }, 400);
-      const full = await takeAll(env, [person, ...(code ? [] : [await ipCounter(env, request)]), ...totalCounters(env)]);
+      const free = !pack || (await remaining(env, person)) > 0;
+      const settlePack = free ? null : await reserve(env.DB!, pack);
+      if (!free && !settlePack) return json({ error: "free_used" }, 402);
+      // One school shares one address, so those who paid are not held back by it.
+      const full = await takeAll(env, [
+        ...(free ? [person] : []),
+        ...(code || plan || pack ? [] : [await ipCounter(env, request)]),
+        ...totalCounters(env),
+      ]);
       if (full) {
+        await settlePack?.(false);
         console.log(JSON.stringify({ limit: full.name.startsWith("all:") ? full.name : full.error }));
         return json({ error: full.error }, full.status);
       }
@@ -258,7 +285,8 @@ export default {
       const giveBack = async () => {
         if (settled) return;
         settled = true;
-        await usage(env, person).giveBack(person.period);
+        if (settlePack) await settlePack(false);
+        else await usage(env, person).giveBack(person.period);
       };
       // A phone that locks or loses signal ends the request, and the code after the model call may never run.
       request.signal.addEventListener("abort", () => waitUntil(giveBack()));
@@ -282,7 +310,9 @@ export default {
         );
         settled = true;
         log({});
-        return json({ ...result, remaining: await remaining(env, person) });
+        // The notes are read; a failed count must not take them away. The hold on the song runs out by itself.
+        await settlePack?.(true).catch((err: unknown) => console.log(JSON.stringify({ pack: String(err) })));
+        return json({ ...result, remaining: await left(person) });
       } catch (err) {
         await giveBack();
         log({ error: String(err) });

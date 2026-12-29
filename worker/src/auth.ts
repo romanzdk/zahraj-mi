@@ -12,6 +12,13 @@ export interface AccountEnv {
   APP_ORIGIN: string;
   ACCOUNT_LIMIT: string;
   MAIL_DAILY_LIMIT: string;
+  /** "true" sells; it needs migration 0002 and the STRIPE_ values. */
+  PAYMENTS_ENABLED?: string;
+  STRIPE_SECRET_KEY?: string;
+  STRIPE_WEBHOOK_SECRET?: string;
+  STRIPE_PRICE_PACK_20?: string;
+  STRIPE_PRICE_SUB_MONTHLY?: string;
+  STRIPE_PRICE_SUB_SCHOOL_YEARLY?: string;
 }
 
 export interface User {
@@ -25,8 +32,8 @@ const SESSION = 30 * DAY;
 const LINKS_PER_IP = 15;
 const LINKS_PER_EMAIL = 3;
 
-const now = () => Math.floor(Date.now() / 1000);
-const error = (code: string, status: number) => Response.json({ error: code }, { status });
+export const now = () => Math.floor(Date.now() / 1000);
+export const error = (code: string, status: number) => Response.json({ error: code }, { status });
 const language = (value: unknown): Lang => (value === "en" ? "en" : "cs");
 
 const encode = (data: Uint8Array) =>

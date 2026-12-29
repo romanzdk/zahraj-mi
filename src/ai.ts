@@ -33,6 +33,8 @@ export interface AiAccess {
   remaining: number;
   /** The songs are counted for a signed-in person. */
   account?: boolean;
+  /** `remaining` is for today, from a subscription. */
+  daily?: boolean;
   /** Turnstile key; only visitors without a code need it. */
   siteKey?: string;
 }

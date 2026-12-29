@@ -1,3 +1,4 @@
+import { pricingPages } from "./scripts/pricing";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -15,7 +16,8 @@ function cspPlugin(): Plugin {
     configResolved(config) {
       command = config.command;
     },
-    transformIndexHtml(html) {
+    transformIndexHtml(html, { path }) {
+      if (path !== "/index.html") return html;
       if (command === "serve") {
         // Vite dev server injects inline HMR/client scripts; enforce CSP in production builds.
         return html.replace(CSP_META_RE, "");
@@ -53,9 +55,9 @@ function offlinePlugin(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [cspPlugin(), offlinePlugin()],
+  plugins: [pricingPages(), cspPlugin(), offlinePlugin()],
   base: process.env.BASE_PATH ?? "/",
   define: { __APP_VERSION__: JSON.stringify(process.env.GITHUB_SHA?.slice(0, 7) ?? "dev") },
-  build: { target: "es2022", chunkSizeWarningLimit: 4000 },
+  build: { rollupOptions: { input: ["index.html", "cenik.html", "podminky.html"] }, target: "es2022", chunkSizeWarningLimit: 4000 },
   test: { exclude: ["e2e/**", "worker/**", "node_modules/**"] },
 });
