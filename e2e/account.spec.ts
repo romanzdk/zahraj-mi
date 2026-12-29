@@ -9,7 +9,7 @@ const cors = {
 
 /** The Worker's accounts: `signedIn` can be changed by the test, `errors` answer instead. */
 async function mockAccounts(page: Page, errors: Record<string, [number, string]> = {}) {
-  const worker = { signedIn: false, calls: [] as { path: string; body: unknown; human?: string }[] };
+  const worker = { signedIn: false, admin: false, calls: [] as { path: string; body: unknown; human?: string }[] };
   await page.route("https://ai.invalid/api/**", (route) => {
     const request = route.request();
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
@@ -21,7 +21,7 @@ async function mockAccounts(page: Page, errors: Record<string, [number, string]>
       case "me":
         return answer(200, { remaining: 3, siteKey: "site-key", ...(worker.signedIn ? { account: true } : {}) });
       case "auth/me":
-        return worker.signedIn ? answer(200, { email: "anna@example.org" }) : answer(401, { error: "unauthorized" });
+        return worker.signedIn ? answer(200, { email: "anna@example.org", ...(worker.admin ? { admin: true } : {}) }) : answer(401, { error: "unauthorized" });
       case "auth/verify":
         worker.signedIn = true;
         return answer(204);
@@ -86,6 +86,17 @@ test("sends a link, and the waiting tab notices the sign-in", async ({ page }) =
   await expect(page.locator("#account-user")).toHaveText("anna@example.org");
 });
 
+test("only the owner's account links to the overview", async ({ page }) => {
+  const worker = await mockAccounts(page);
+  worker.signedIn = worker.admin = true;
+  await page.addInitScript(() => localStorage.setItem("signedIn", "1"));
+  await page.goto("./");
+  await expect(page.locator("#account-open")).toHaveText("Účet");
+  await page.locator("#account-open").click();
+  await page.getByRole("link", { name: "Přehled provozu" }).click();
+  await expect(page).toHaveURL(/prehled\.html$/);
+});
+
 test("a sign-in link needs a click, then signs in and out", async ({ page }) => {
   const worker = await mockAccounts(page);
   await page.goto("./#prihlaseni=abc_DEF-1");
@@ -94,6 +105,7 @@ test("a sign-in link needs a click, then signs in and out", async ({ page }) => 
   expect(posts(worker, "auth/verify")).toHaveLength(0);
   await page.locator("#account-finish").click();
   await expect(page.locator("#account-user")).toHaveText("anna@example.org");
+  await expect(page.locator("#account-admin")).toBeHidden();
   expect(posts(worker, "auth/verify")[0]).toMatchObject({ body: { token: "abc_DEF-1", lang: "cs" } });
   await expect(page.locator("#ai-remaining")).toHaveText("Z účtu ti zbývá písniček: 3.");
 

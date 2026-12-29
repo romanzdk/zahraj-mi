@@ -53,4 +53,4 @@ tag = "v1"
 new_sqlite_classes = ["DailyUsage"]
 
 # Secrets, not committed: npx wrangler secret put OPENROUTER_API_KEY (TURNSTILE_SECRET_KEY,
-# and for accounts SESSION_SECRET, RESEND_API_KEY, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET)
+# ADMIN_EMAIL for who sees prehled.html, and for accounts SESSION_SECRET, RESEND_API_KEY, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET)

@@ -48,6 +48,12 @@ maker of `MODEL` in `ai.notice`, `public/privacy.html` and `PROVIDERS` in `src/i
 Then set the repository variable `AI_API_URL` (Settings → Secrets and variables → Actions → Variables)
 to the Worker URL and re-run the CI on `main`. Without it the site cannot read photos.
 
+## Overview for the owner
+
+`prehled.html` shows the limits, what the OpenRouter key has cost, readings per day, accounts and invites. It only reads.
+Only the account whose e-mail is in `ADMIN_EMAIL` sees it, and gets a link to it in the account dialog:
+`npx wrangler secret put ADMIN_EMAIL`. Daily sums are in the table `readings` (`migrations/0002_stats.sql`).
+
 ## Accounts
 
 Signing in (a link by e-mail, or Google) is optional and gives `ACCOUNT_LIMIT` more songs. The session is a cookie, so the
