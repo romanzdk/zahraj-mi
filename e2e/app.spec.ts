@@ -360,7 +360,7 @@ test("file inputs are focusable and local PDF preview enforces the page limit", 
 });
 
 test("MP3 uses the transposed sample and plays a repeat only when enabled", async ({ page }) => {
-  await page.goto("./");
+  await page.goto("./en/");
   const xml = readFileSync("public/demo/oda-na-radost.musicxml", "utf8")
     .replace("</measure>", '<barline location="right"><repeat direction="backward"/></barline></measure>');
   await page.locator("#xml-input").setInputFiles({ name: "test.musicxml", mimeType: "application/xml", buffer: Buffer.from(xml) });

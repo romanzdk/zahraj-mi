@@ -1149,3 +1149,41 @@ dialog::backdrop {
   .brand img { display: none; }
   .brand h1 { font-size: 1.1rem; }
 }
+
+.landing-block summary {
+  cursor: pointer;
+  padding: 12px 0;
+  font-weight: 600;
+}
+
+#faq details {
+  border-bottom: 1px solid var(--border);
+}
+
+#faq p {
+  margin: 0 0 16px;
+  max-width: 70ch;
+}
+
+.song-page {
+  padding-block: 24px;
+  max-width: 720px;
+}
+
+.song-page a:not(.btn), #song-pages a {
+  color: var(--accent);
+  line-height: 2;
+}
+
+.song-page img {
+  width: 100%;
+  background: white;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.song-page .verses {
+  white-space: pre-line;
+  font-size: 1.15rem;
+  line-height: 1.7;
+}

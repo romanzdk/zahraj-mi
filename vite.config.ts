@@ -1,3 +1,4 @@
+import { pagesPlugin } from "./scripts/pages";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -53,7 +54,7 @@ function offlinePlugin(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [cspPlugin(), offlinePlugin()],
+  plugins: [cspPlugin(), pagesPlugin(), offlinePlugin()],
   base: process.env.BASE_PATH ?? "/",
   define: { __APP_VERSION__: JSON.stringify(process.env.GITHUB_SHA?.slice(0, 7) ?? "dev") },
   build: { rollupOptions: { input: ["index.html", "prehled.html"] }, target: "es2022", chunkSizeWarningLimit: 4000 },
