@@ -1,6 +1,6 @@
 # Third-party notices
 
-Zahraj mi is licensed under the [GNU Affero General Public License v3.0](LICENSE).
+Zahraj noty is licensed under the [GNU Affero General Public License v3.0](LICENSE).
 It builds on the following work.
 The sound samples in `public/samples/` are not covered by the AGPL; they keep the license given below.
 

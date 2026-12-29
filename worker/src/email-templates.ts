@@ -31,14 +31,14 @@ export interface Mail {
 function message(lang: Lang, m: { subject: string; title: string; copy: string; button: string; url: string }): Mail {
   const link = escapeHtml(m.url);
   const { fallback, footer } = FRAME[lang];
-  const text = `${m.title}\n\n${m.copy}\n\n${m.button}: ${m.url}\n\nZahraj mi · zahrajnoty.cz\n${footer} https://romanzdk.com`;
+  const text = `${m.title}\n\n${m.copy}\n\n${m.button}: ${m.url}\n\nZahraj noty · zahrajnoty.cz\n${footer} https://romanzdk.com`;
   const html = `<!doctype html>
 <html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeHtml(m.subject)}</title></head>
 <body style="margin:0;background:#f7f4ee;color:#223735;font:17px/1.6 Arial,sans-serif">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 12px">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="width:100%;max-width:560px;background:white;border-radius:20px;overflow:hidden">
-<tr><td bgcolor="#1f5f5b" style="padding:24px;color:white;font:bold 24px Georgia,serif">♫ &nbsp; Zahraj mi</td></tr>
+<tr><td bgcolor="#1f5f5b" style="padding:24px;color:white;font:bold 24px Georgia,serif">♫ &nbsp; Zahraj noty</td></tr>
 <tr><td style="padding:24px">
 <h1 style="font:bold 26px Georgia,serif;color:#1f5f5b;margin:0">${escapeHtml(m.title)}</h1>
 <p>${escapeHtml(m.copy)}</p>
@@ -54,14 +54,14 @@ export const magicLink = (lang: Lang, url: string): Mail =>
     lang,
     lang === "cs"
       ? {
-          subject: "Přihlášení do Zahraj mi",
+          subject: "Přihlášení do aplikace Zahraj noty",
           title: "Tady je tvůj přihlašovací odkaz",
           copy: "Odkaz platí 15 minut a jen jednou. Nikomu ho neposílej. Pokud ses nepřihlašoval(a), zprávu ignoruj.",
           button: "Přihlásit se",
           url,
         }
       : {
-          subject: "Sign in to Zahraj mi",
+          subject: "Sign in to Zahraj noty",
           title: "Here is your sign-in link",
           copy: "The link works once and for 15 minutes. Do not forward it. If you did not try to sign in, ignore this message.",
           button: "Sign in",
@@ -74,17 +74,17 @@ export const welcome = (lang: Lang, songs: number): Mail =>
     lang,
     lang === "cs"
       ? {
-          subject: "Vítej v Zahraj mi",
+          subject: "Vítej v aplikaci Zahraj noty",
           title: "Co si dnes zazpíváme?",
           copy: `Účet je hotový. Z fotky nebo PDF si s ním můžeš nechat přečíst písničky zdarma, celkem ${songs}. Každá strana se počítá zvlášť. Lidové písničky ze zpěvníku a přehrávání uložených písní se nepočítají.`,
-          button: "Otevřít Zahraj mi",
+          button: "Otevřít aplikaci",
           url: HOME,
         }
       : {
-          subject: "Welcome to Zahraj mi",
+          subject: "Welcome to Zahraj noty",
           title: "What shall we sing today?",
           copy: `Your account is ready. It lets you have songs read from a photo or PDF for free, ${songs} in total. Each page counts separately. The folk songs in the songbook and playing your saved songs do not count.`,
-          button: "Open Zahraj mi",
+          button: "Open the app",
           url: HOME,
         },
   );
@@ -93,7 +93,7 @@ export async function send(key: string, to: string, mail: Mail): Promise<void> {
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: "Zahraj mi <ahoj@zahrajnoty.cz>", to, ...mail }),
+    body: JSON.stringify({ from: "Zahraj noty <ahoj@zahrajnoty.cz>", to, ...mail }),
     signal: AbortSignal.timeout(10_000),
   });
   if (!response.ok) throw new Error(`Resend answered ${response.status}`);

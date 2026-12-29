@@ -89,9 +89,9 @@ describe("sign-in link", () => {
 
   it("welcomes a new account once, in the language of the page", async () => {
     await askLink("anna@example.org", "192.0.2.1", "en");
-    expect(mails[0].subject).toBe("Sign in to Zahraj mi");
+    expect(mails[0].subject).toBe("Sign in to Zahraj noty");
     await post("verify", { token: lastToken(), lang: "en" });
-    expect(mails[1].subject).toBe("Welcome to Zahraj mi");
+    expect(mails[1].subject).toBe("Welcome to Zahraj noty");
     await askLink();
     await post("verify", { token: lastToken() });
     expect(mails).toHaveLength(3);
@@ -147,7 +147,7 @@ describe("Google", () => {
 
   it("keeps the language for the welcome mail", async () => {
     await signIn("en");
-    expect(mails[0].subject).toBe("Welcome to Zahraj mi");
+    expect(mails[0].subject).toBe("Welcome to Zahraj noty");
   });
 
   it("always comes back to the page, signed out, when something is wrong", async () => {

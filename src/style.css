@@ -1090,9 +1090,15 @@ dialog::backdrop {
   #folk-songs { grid-template-columns: repeat(4, 1fr); }
 }
 
-@media (max-width: 360px) {
+@media (max-width: 430px) {
   .top, .brand { gap: 8px; }
   .brand img { width: 28px; height: 28px; }
   .tools { flex-wrap: nowrap; }
   .tools .btn { padding-inline: 8px; font-size: 0.9rem; white-space: nowrap; }
+}
+
+@media (max-width: 359px) {
+  .top, .brand, .tools { gap: 6px; }
+  .brand img { display: none; }
+  .brand h1 { font-size: 1.1rem; }
 }

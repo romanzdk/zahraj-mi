@@ -87,7 +87,7 @@ export async function recognizeWithModel(
       Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
       "HTTP-Referer": referer,
-      "X-Title": "Zahraj mi",
+      "X-Title": "Zahraj noty",
     },
     body: JSON.stringify({
       model,

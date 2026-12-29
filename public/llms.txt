@@ -1,14 +1,14 @@
-# [Zahraj mi](https://zahrajnoty.cz/)
+# [Zahraj noty](https://zahrajnoty.cz/)
 
 ## Česky
 
-Zahraj mi čte noty z fotek a PDF pomocí AI. Bez registrace nabízí tři čtení zdarma. Každá úspěšně přečtená strana se počítá zvlášť, takže vystačí třeba na tři jednostránkové písně.
+Aplikace Zahraj noty čte notové zápisy z fotek a PDF pomocí AI. Bez registrace nabízí tři čtení zdarma. Každá úspěšně přečtená strana se počítá zvlášť, takže vystačí třeba na tři jednostránkové písně.
 
 Aplikace obsahuje osm českých lidových písní. Přehraje melodii s klavírním doprovodem podle akordů a zobrazí velký text pro zpívání ve školce. Umožňuje upravit noty a takt, stáhnout MP3 nebo MIDI a sdílet píseň odkazem nebo QR kódem. Po instalaci lze přehrávat i offline. Čtení pomocí AI vyžaduje internet.
 
 ## English
 
-Zahraj mi uses AI to read sheet music from photos and PDFs. Three readings are free without signup. Each successfully read page counts separately, enough for three single-page songs.
+Zahraj noty uses AI to read sheet music from photos and PDFs. Three readings are free without signup. Each successfully read page counts separately, enough for three single-page songs.
 
 The app includes eight Czech folk songs, melody playback with piano chord accompaniment and large-print lyrics for kindergarten singalongs. You can edit notes and meter, export MP3 or MIDI and share songs by link or QR code. The installable web app (PWA) supports offline playback. AI reading requires an internet connection.
 

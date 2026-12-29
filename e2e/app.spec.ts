@@ -46,7 +46,7 @@ test("an unavailable demo shows a localized error and allows retry", async ({ pa
 test("demo song loads and plays", async ({ page }) => {
   await page.goto("./");
   await setLanguage(page, "cs");
-  await expect(page.locator("h1")).toHaveText("Zahraj mi");
+  await expect(page.locator("h1")).toHaveText("Zahraj noty");
   await page.locator("#demo-button").click();
   await expect(page.locator("#play-button")).toBeFocused();
   await expect(page.locator("#player-card")).toBeVisible();
@@ -478,7 +478,7 @@ test("linked manifest installs the app with both icon sizes", async ({ page }) =
   const href = await page.locator('link[rel="manifest"]').evaluate(node => (node as HTMLLinkElement).href);
   expect(href).toBe(new URL("manifest.webmanifest", page.url()).href);
   const manifest = await (await page.request.get(href)).json();
-  expect(manifest).toMatchObject({ name: "Zahraj mi", start_url: "./", scope: "./", display: "standalone" });
+  expect(manifest).toMatchObject({ name: "Zahraj noty", start_url: "./", scope: "./", display: "standalone" });
   for (const size of [192, 512]) {
     const src = `./icon-${size}.png`;
     expect(manifest.icons).toContainEqual({ src, sizes: `${size}x${size}`, type: "image/png", purpose: "any maskable" });

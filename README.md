@@ -1,4 +1,4 @@
-# Zahraj mi 🎵
+# Zahraj noty 🎵
 
 **Snap a photo of sheet music, hear the melody and sing along.**
 An AI model reads the notes, your browser does the rest. Three songs are free, no sign-up.
@@ -8,11 +8,11 @@ An AI model reads the notes, your browser does the rest. Three songs are free, n
 
 👉 **Try it: [zahrajnoty.cz](https://zahrajnoty.cz/)**
 
-> 🇨🇿 *Zahraj mi* je česky „zahraj mi“. Vyfoť noty ze zpěvníku, aplikace je přečte a zahraje melodii, do které můžeš zpívat.
+> 🇨🇿 Vyfoť noty ze zpěvníku, aplikace je přečte a zahraje melodii, do které můžeš zpívat.
 > Můžeš zpomalit tempo, posunout tóninu podle svého hlasu, nechat si dát první tón nebo opakovat jen pár taktů. Přečtené písně si prohlížeč pamatuje i s nastavením, takže je příště pustíš bez focení.
 > Noty čte AI. Tři písničky zdarma, bez registrace.
 
-![Zahraj mi – the player with the recognized score](docs/screenshot.png)
+![Zahraj noty – the player with the recognized score](docs/screenshot.png)
 
 ## Features
 

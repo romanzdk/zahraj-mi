@@ -1,6 +1,6 @@
 {
-  "name": "Zahraj mi",
-  "short_name": "Zahraj mi",
+  "name": "Zahraj noty",
+  "short_name": "Zahraj noty",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
