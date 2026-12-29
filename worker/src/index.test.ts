@@ -95,6 +95,14 @@ describe("access", () => {
     expect(corsHeaders("https://evil.example", "https://romanzdk.github.io")).toEqual({});
   });
 
+  it("sends security headers with every kind of answer", async () => {
+    for (const [path, method] of [["/api/me", "GET"], ["/api/me", "OPTIONS"], ["/api/auth/me", "GET"], ["/nothing", "GET"]]) {
+      const { headers } = await worker.fetch(req(path, { method }), env());
+      expect(headers.get("X-Content-Type-Options")).toBe("nosniff");
+      expect(headers.get("Strict-Transport-Security")).toBe("max-age=31536000");
+    }
+  });
+
   it("rejects unknown codes and tells known people their quota", async () => {
     const e = env();
     const bad = await worker.fetch(req("/api/me", { headers: { Authorization: "Bearer nope12" } }), e);

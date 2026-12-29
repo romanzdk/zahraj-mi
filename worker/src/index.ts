@@ -228,7 +228,11 @@ async function isHuman(env: Env, token: string | null, ip: string | null): Promi
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const origin = request.headers.get("Origin");
-    const cors = corsHeaders(origin, env.ALLOWED_ORIGINS);
+    const cors: Record<string, string> = {
+      ...corsHeaders(origin, env.ALLOWED_ORIGINS),
+      "Strict-Transport-Security": "max-age=31536000",
+      "X-Content-Type-Options": "nosniff",
+    };
     // Only the real site may use the session cookie, not the other origins that are allowed to read notes.
     const trusted = origin === env.APP_ORIGIN;
     if (trusted) cors["Access-Control-Allow-Credentials"] = "true";
@@ -337,7 +341,7 @@ export default {
       }
       let spent: Spent | null = null;
       const log = (outcome: object) =>
-        console.log(JSON.stringify({ who: name ?? who, model: env.MODEL, crops: images.crops.length, cost: spent?.costUsd, tokens: spent?.outputTokens, seconds: spent?.seconds, ...outcome }));
+        console.log(JSON.stringify({ who, model: env.MODEL, crops: images.crops.length, cost: spent?.costUsd, tokens: spent?.outputTokens, seconds: spent?.seconds, ...outcome }));
       try {
         const result = await recognizeWithModel(
           env.OPENROUTER_API_KEY,

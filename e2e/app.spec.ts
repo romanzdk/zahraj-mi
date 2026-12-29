@@ -382,7 +382,7 @@ test("MP3 uses the transposed sample and plays a repeat only when enabled", asyn
   await openMoreSettings(page);
   await page.locator("#to-measure").fill("1");
   await page.locator("#tempo").fill("120");
-  await page.locator("#transpose-down").click();
+  await page.getByRole("button", { name: "A semitone lower" }).click();
   const sample = page.waitForRequest("**/samples/piano/A4.mp3");
   const exportSize = async () => {
     const download = page.waitForEvent("download");
