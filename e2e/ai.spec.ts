@@ -125,7 +125,7 @@ test("after three songs it offers signing in", async ({ page }) => {
   await openCzech(page);
   await pickPhoto(page);
   await page.locator("#recognize-button").click();
-  await expect(page.locator("#more-text")).toContainText("dostaneš zdarma dalších 10");
+  await expect(page.locator("#more-text")).toContainText("dostaneš zdarma další 3");
   await expect(page.locator("#more-button")).toBeHidden();
   await page.locator("#more-sign-in").click();
   await expect(page.locator("#account-email")).toBeVisible();

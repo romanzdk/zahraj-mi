@@ -42,7 +42,7 @@ Robot check: in the Cloudflare dashboard add a Turnstile widget (mode *Managed*)
 site key into `TURNSTILE_SITE_KEY` in wrangler.toml and its secret into `TURNSTILE_SECRET_KEY`. Without them only invited
 people can read.
 
-Some settings are also written in texts: `FREE_LIMIT` (3) and `ACCOUNT_LIMIT` (10) in `src/i18n.ts`, `index.html` and `public/privacy.html`, and the
+Some settings are also written in texts: `FREE_LIMIT` (3) and `ACCOUNT_LIMIT` (3) in `src/i18n.ts`, `index.html` and `public/privacy.html`, and the
 maker of `MODEL` in `ai.notice`, `public/privacy.html` and `PROVIDERS` in `src/index.ts`. Change them together.
 
 Then set the repository variable `AI_API_URL` (Settings → Secrets and variables → Actions → Variables)

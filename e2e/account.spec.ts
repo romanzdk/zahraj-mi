@@ -19,7 +19,7 @@ async function mockAccounts(page: Page, errors: Record<string, [number, string]>
     if (errors[path]) return answer(errors[path][0], { error: errors[path][1] });
     switch (path) {
       case "me":
-        return answer(200, { remaining: worker.signedIn ? 10 : 3, siteKey: "site-key", ...(worker.signedIn ? { account: true } : {}) });
+        return answer(200, { remaining: 3, siteKey: "site-key", ...(worker.signedIn ? { account: true } : {}) });
       case "auth/me":
         return worker.signedIn ? answer(200, { email: "anna@example.org" }) : answer(401, { error: "unauthorized" });
       case "auth/verify":
@@ -78,7 +78,7 @@ test("a sign-in link needs a click, then signs in and out", async ({ page }) => 
   await page.locator("#account-finish").click();
   await expect(page.locator("#account-user")).toHaveText("anna@example.org");
   expect(posts(worker, "auth/verify")[0]).toMatchObject({ body: { token: "abc_DEF-1", lang: "cs" } });
-  await expect(page.locator("#ai-remaining")).toHaveText("Z účtu ti zbývá písniček: 10.");
+  await expect(page.locator("#ai-remaining")).toHaveText("Z účtu ti zbývá písniček: 3.");
 
   await page.reload();
   await expect(page.locator("#account-open")).toHaveText("Účet");
@@ -123,5 +123,5 @@ test("speaks English too", async ({ page }) => {
   await page.locator('[data-lang="en"]').click();
   await expect(page.locator("#account-open")).toHaveText("Sign in");
   await page.locator("#account-open").click();
-  await expect(page.locator("#account-login")).toContainText("10 more free songs");
+  await expect(page.locator("#account-login")).toContainText("3 more free songs");
 });

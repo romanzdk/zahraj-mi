@@ -13,7 +13,7 @@ routes = [{ pattern = "api.zahrajnoty.cz", custom_domain = true }]
 # The only page that may use accounts.
 APP_ORIGIN = "https://zahrajnoty.cz"
 # Songs per account, ever.
-ACCOUNT_LIMIT = "10"
+ACCOUNT_LIMIT = "3"
 # Resend gives 100 e-mails a day to all apps of one account together.
 MAIL_DAILY_LIMIT = "40"
 ALLOWED_ORIGINS = "https://zahrajnoty.cz,https://romanzdk.github.io,http://localhost:5173,http://localhost:4173"
