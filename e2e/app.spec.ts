@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { openMoreSettings, setLanguage } from "./helpers";
 
 // Ode to Joy as written in public/demo/oda-na-radost.musicxml.
 const EXPECTED = [
@@ -35,7 +36,7 @@ async function pitches(page: Page): Promise<number[]> {
 test("an unavailable demo shows a localized error and allows retry", async ({ page }) => {
   await page.route("**/demo/*.musicxml", route => route.fulfill({ status: 503 }));
   await page.goto("./");
-  await page.locator("[data-lang=cs]").click();
+  await setLanguage(page, "cs");
   await page.locator("#demo-button").click();
   await expect(page.locator("#status.error")).toContainText("Ukázku se nepodařilo načíst");
   await expect(page.locator("#demo-button")).toBeEnabled();
@@ -44,11 +45,13 @@ test("an unavailable demo shows a localized error and allows retry", async ({ pa
 
 test("demo song loads and plays", async ({ page }) => {
   await page.goto("./");
-  await page.locator("[data-lang=cs]").click();
+  await setLanguage(page, "cs");
   await expect(page.locator("h1")).toHaveText("Zahraj mi");
   await page.locator("#demo-button").click();
   await expect(page.locator("#play-button")).toBeFocused();
   await expect(page.locator("#player-card")).toBeVisible();
+  await expect(page.locator("#song-title")).toHaveText("Óda na radost");
+  await expect(page.locator("#how-it-works")).toBeHidden();
   await expect(page.locator("#melody-info")).toContainText("30 not");
   await expect(page.locator("#score svg").first()).toBeVisible();
   expect(await pitches(page)).toEqual(EXPECTED);
@@ -59,7 +62,7 @@ test("demo song loads and plays", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
 
   await page.locator("#voice").selectOption("bass");
-  await expect(page.locator("#transpose-value")).not.toHaveText("0");
+  await expect(page.locator("#transpose-value")).not.toHaveText("původní");
 
   await page.locator("#play-button").click();
   await expect(page.locator("#play-button")).toHaveText("Zastavit");
@@ -70,7 +73,7 @@ test("demo song loads and plays", async ({ page }) => {
 test("theme and language switches stick after reload", async ({ page }) => {
   await page.goto("./");
   await page.locator("[data-theme-choice=dark]").click();
-  await page.locator("[data-lang=en]").click();
+  await setLanguage(page, "en");
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(page.locator("[data-theme-choice=dark]")).toHaveAttribute("aria-pressed", "true");
@@ -98,7 +101,7 @@ test("stop stays on screen while the score scrolls with the music", async ({ pag
 
 test("remembers an opened song with its settings after reload", async ({ page }) => {
   await page.goto("./");
-  await page.locator("[data-lang=en]").click();
+  await setLanguage(page, "en");
   await page.locator("#demo-button").click();
   await page.locator("#score svg").first().waitFor();
   await expect(page.locator("#library")).toBeHidden();
@@ -107,6 +110,7 @@ test("remembers an opened song with its settings after reload", async ({ page })
   await page.locator("#tempo").fill("77");
   await page.locator("#tempo").dispatchEvent("change");
   await page.locator("#transpose-up").click();
+  await openMoreSettings(page);
   await page.locator("#loop").check();
   await page.reload();
 
@@ -126,6 +130,7 @@ test("remembers an opened song with its settings after reload", async ({ page })
   page.once("dialog", (d) => void d.accept("Ode"));
   await songs.first().locator(".song-rename").click();
   await expect(songs.first().locator(".song-name")).toHaveText("Ode");
+  await expect(page.locator("#song-title")).toHaveText("Ode");
   await expect(songs.first().locator(".song-rename")).toBeFocused();
   page.once("dialog", (d) => void d.dismiss());
   await songs.first().locator(".song-delete").click();
@@ -144,7 +149,7 @@ test("names an untitled MusicXML song after its file", async ({ page }) => {
 
 test("says so when the browser will not store the song", async ({ page }) => {
   await page.goto("./");
-  await page.locator("[data-lang=en]").click();
+  await setLanguage(page, "en");
   await page.evaluate(() => {
     Storage.prototype.setItem = () => {
       throw new DOMException("denied", "SecurityError");
@@ -172,7 +177,7 @@ test("a song saved with a removed instrument opens with the piano", async ({ pag
 
 test("a tap on play survives a re-render while the finger is down", async ({ page }) => {
   await page.goto("./");
-  await page.locator("[data-lang=en]").click();
+  await setLanguage(page, "en");
   await page.locator("#demo-button").click();
   await page.locator("#score svg").first().waitFor();
   await page.locator("#play-button").hover();
@@ -199,7 +204,7 @@ async function recordEvents(page: Page): Promise<() => Promise<string[]>> {
 test("counts one playback event per loaded song, the demo separately", async ({ page }) => {
   const events = await recordEvents(page);
   await page.goto("./");
-  await page.locator("[data-lang=en]").click();
+  await setLanguage(page, "en");
   const playAndStop = async () => {
     await page.locator("#play-button").click();
     // The count-in shows only once the sound is loaded and playback really runs.
@@ -232,9 +237,10 @@ test("every instrument loads its samples and plays", async ({ page }) => {
   });
   page.on("requestfailed", (r) => bad.push(r.url()));
   await page.goto("./");
-  await page.locator("[data-lang=en]").click();
+  await setLanguage(page, "en");
   await page.locator("#demo-button").click();
   await expect(page.locator("#player-card")).toBeVisible();
+  await openMoreSettings(page);
   const ids = await page.locator("#instrument option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
   for (const id of ids) {
     await page.locator("#instrument").selectOption(id);
@@ -255,9 +261,10 @@ test("stop works while an instrument is still loading", async ({ page }) => {
     await route.continue();
   });
   await page.goto("./");
-  await page.locator("[data-lang=en]").click();
+  await setLanguage(page, "en");
   await page.locator("#demo-button").click();
   await expect(page.locator("#player-card")).toBeVisible();
+  await openMoreSettings(page);
   await page.locator("#instrument").selectOption("violin");
   await page.locator("#play-button").click();
   await expect(page.locator("#play-button")).toHaveText("Stop");
@@ -271,9 +278,10 @@ test("stop works while an instrument is still loading", async ({ page }) => {
 test("says so when an instrument cannot be loaded", async ({ page }) => {
   await page.route("**/samples/organ/**", (route) => route.fulfill({ status: 404 }));
   await page.goto("./");
-  await page.locator("[data-lang=en]").click();
+  await setLanguage(page, "en");
   await page.locator("#demo-button").click();
   await expect(page.locator("#player-card")).toBeVisible();
+  await openMoreSettings(page);
   await page.locator("#instrument").selectOption("organ");
   await page.locator("#play-button").click();
   await expect(page.locator("#status-text")).toContainText("could not be loaded");
@@ -289,9 +297,10 @@ test("privacy page loads without CSP violations", async ({ page }) => {
 
 test("edits a song, undoes an insertion and saves the meter and repeat setting", async ({ page }) => {
   await page.goto("./");
-  await page.locator("[data-lang=en]").click();
+  await setLanguage(page, "en");
   await page.locator("#xml-input").setInputFiles("public/demo/oda-na-radost.musicxml");
   await page.locator("#score svg").first().waitFor();
+  await openMoreSettings(page);
   await page.locator("#repeats").uncheck();
   await page.locator("#edit-toggle").click();
   await page.locator('[data-shift="1"]').click();
@@ -305,6 +314,7 @@ test("edits a song, undoes an insertion and saves the meter and repeat setting",
   await page.locator("#score svg").first().waitFor();
   expect(await pitches(page)).toEqual([72, ...EXPECTED.slice(1)]);
   await expect(page.locator("#repeats")).not.toBeChecked();
+  await openMoreSettings(page);
   await page.locator("#edit-toggle").click();
   await expect(page.locator("#meter")).toHaveValue("3/4");
   await expect(page.locator("#duration")).toHaveValue("0.5");
@@ -314,6 +324,7 @@ test("downloads a selected measure as MP3 even without samples", async ({ page }
   await page.route("**/samples/**", r => r.abort());
   await page.goto("./");
   await page.locator("#demo-button").click();
+  await openMoreSettings(page);
   await page.locator("#to-measure").fill("1");
   const pending = page.waitForEvent("download");
   await page.locator("#download-mp3").click();
@@ -343,7 +354,7 @@ function pdfFile(count: number) {
 
 test("file inputs are focusable and local PDF preview enforces the page limit", async ({ page }) => {
   await page.goto("./");
-  await page.locator("[data-lang=en]").click();
+  await setLanguage(page, "en");
   for (const id of ["camera-input", "file-input", "xml-input"]) {
     const input = page.locator("#" + id);
     await input.focus();
@@ -363,6 +374,7 @@ test("MP3 uses the transposed sample and plays a repeat only when enabled", asyn
     .replace("</measure>", '<barline location="right"><repeat direction="backward"/></barline></measure>');
   await page.locator("#xml-input").setInputFiles({ name: "test.musicxml", mimeType: "application/xml", buffer: Buffer.from(xml) });
   await page.locator("#score svg").first().waitFor();
+  await openMoreSettings(page);
   await page.locator("#to-measure").fill("1");
   await page.locator("#tempo").fill("120");
   await page.locator("#transpose-down").click();
@@ -383,7 +395,7 @@ test("MP3 uses the transposed sample and plays a repeat only when enabled", asyn
 
 test("accompaniment, lyrics and rights-gated sharing survive a trip to another library", async ({ page }) => {
   await page.goto("./");
-  await page.locator("[data-lang=cs]").click();
+  await setLanguage(page, "cs");
   await page.locator("#demo-button").click();
   await page.locator("#score svg").first().waitFor();
   await page.locator("#accompaniment").check();
@@ -440,10 +452,11 @@ test("accompaniment, lyrics and rights-gated sharing survive a trip to another l
 
 test("rejects malformed links and exports piano accompaniment behind a flute", async ({ page }) => {
   await page.goto("./#s=not-a-song");
-  await page.locator("[data-lang=en]").click();
+  await setLanguage(page, "en");
   await expect(page.locator("#status-text")).toContainText("invalid");
   await expect(page.locator("#player-card")).toBeHidden();
   await page.locator("#demo-button").click();
+  await openMoreSettings(page);
   await page.locator("#instrument").selectOption("flute");
   await page.locator("#to-measure").fill("1");
   await page.locator("#accompaniment").check();
@@ -473,7 +486,7 @@ test("folk songs open offline with score, lyrics and piano without AI", async ({
   const calls: string[] = [];
   context.on("request", r => { if (r.url().includes("/api/")) calls.push(r.url()); });
   await page.goto("./");
-  await page.locator("[data-lang=cs]").click();
+  await setLanguage(page, "cs");
   await expect(page.locator("#folk-songs button")).toHaveCount(8);
   if (browserName === "chromium") {
     await page.evaluate(async () => {
@@ -503,7 +516,7 @@ test("folk songs open offline with score, lyrics and piano without AI", async ({
 
 test("home screen action offers Safari instructions or a single native prompt", async ({ page, browserName }) => {
   await page.goto("./");
-  await page.locator("[data-lang=en]").click();
+  await setLanguage(page, "en");
   const button = page.locator("#install");
   if (browserName === "webkit") {
     await button.click();

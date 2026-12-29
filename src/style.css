@@ -133,14 +133,6 @@ footer {
   outline-offset: 1px;
 }
 
-.flag {
-  display: block;
-  width: 20px;
-  height: 14px;
-  border-radius: 3px;
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.12);
-}
-
 .icon {
   display: block;
   flex: none;
@@ -164,62 +156,6 @@ footer {
   max-width: 72ch;
   color: var(--muted);
   font-size: 1rem;
-}
-
-.hero-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 14px;
-  margin-top: 14px;
-}
-
-.hero-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.hero-pills li {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 11px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 0.84rem;
-  font-weight: 500;
-}
-
-.hero-pills .icon {
-  width: 14px;
-  height: 14px;
-  color: var(--accent);
-}
-
-.hero-more {
-  display: inline-flex;
-  align-items: center;
-  min-height: 36px;
-  color: var(--accent);
-  font-size: 0.9rem;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.hero-more:hover {
-  text-decoration: underline;
-}
-
-.hero-more:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: 6px;
 }
 
 .card {
@@ -262,40 +198,6 @@ footer {
 .dropzone.over {
   border-color: var(--accent);
   background: var(--accent-soft);
-}
-
-.demo {
-  display: block;
-  width: 100%;
-  max-width: 420px;
-  margin: 16px auto 0;
-  padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface);
-  color: var(--accent);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.demo:hover:not(:disabled) {
-  border-color: var(--accent);
-}
-
-.demo:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
-/* The score is black on transparent, so it needs paper in dark mode too. */
-.demo img {
-  display: block;
-  width: 100%;
-  height: auto;
-  margin-bottom: 6px;
-  border-radius: 6px;
-  background: #fff;
 }
 
 .actions {
@@ -362,7 +264,6 @@ footer {
 }
 
 .btn:focus-visible,
-.demo:focus-visible,
 .song-open:focus-visible,
 .link:focus-visible,
 input:focus-visible,
@@ -386,7 +287,33 @@ select:focus-visible {
 }
 
 .links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 24px;
   margin: 8px 0 0;
+}
+
+.link,
+.ai summary,
+.details summary {
+  min-height: 44px;
+  align-content: center;
+}
+
+.firsttime a,
+#account a {
+  color: var(--accent);
+}
+
+.tip:has(~ #preview:not([hidden])) {
+  display: none;
+}
+
+@media (hover: none) {
+  .drop-hint {
+    display: none;
+  }
 }
 
 .tip,
@@ -396,9 +323,8 @@ select:focus-visible {
   margin: 12px 0 0;
 }
 
-.library h3 {
-  margin: 18px 0 8px;
-  font-size: 1rem;
+.library {
+  margin-bottom: 24px;
 }
 
 .library ul {
@@ -596,7 +522,7 @@ select:focus-visible {
   margin-bottom: 18px;
 }
 
-.controls > label,
+.controls > label:not(.check),
 .controls .field {
   display: flex;
   flex-direction: column;
@@ -604,7 +530,7 @@ select:focus-visible {
   font-size: 0.95rem;
 }
 
-.controls > label > span:first-child,
+.controls > label:not(.check) > span:first-child,
 .controls .field:not(.checks) > span:first-child {
   font-size: 0.78rem;
   font-weight: 600;
@@ -631,6 +557,7 @@ select:focus-visible {
 
 .controls input[type="range"] {
   width: 100%;
+  min-height: 44px;
   accent-color: var(--accent);
 }
 
@@ -663,6 +590,7 @@ select:focus-visible {
   border: 1px solid var(--border);
   overflow-x: auto;
   min-height: 120px;
+  padding-block: 12px;
 }
 
 .downloads {
@@ -852,106 +780,25 @@ footer p {
 }
 
 @media (max-width: 520px) {
-  .top {
-    align-items: flex-start;
-  }
-
   .brand h1 {
     font-size: 1.2rem;
-  }
-
-  .seg-text {
-    display: none;
-  }
-
-  .seg button {
-    padding: 4px 7px;
   }
 
   .cta .btn {
     flex: 1 1 100%;
   }
 
-  .hero {
-  margin: 4px 0 20px;
-}
-
-.hero-title {
-  margin: 0;
-  font-size: clamp(1.45rem, 3.2vw, 2rem);
-  line-height: 1.18;
-  letter-spacing: -0.015em;
-}
-
-.hero-lead {
-  margin: 10px 0 0;
-  max-width: 72ch;
-  color: var(--muted);
-  font-size: 1rem;
-}
-
-.hero-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 14px;
-  margin-top: 14px;
-}
-
-.hero-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.hero-pills li {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 11px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 0.84rem;
-  font-weight: 500;
-}
-
-.hero-pills .icon {
-  width: 14px;
-  height: 14px;
-  color: var(--accent);
-}
-
-.hero-more {
-  display: inline-flex;
-  align-items: center;
-  min-height: 36px;
-  color: var(--accent);
-  font-size: 0.9rem;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.hero-more:hover {
-  text-decoration: underline;
-}
-
-.hero-more:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: 6px;
-}
-
-.card {
+  .card {
     padding: 16px;
   }
 
   .actions .btn {
     flex: 1 1 100%;
+  }
+
+  .quick .btn {
+    flex: 1 1 0;
+    padding-inline: 10px;
   }
 }
 
@@ -1006,7 +853,7 @@ label.link:focus-within {
   padding: 12px;
 }
 
-#edit-toggle, #editor .actions {
+#edit-toggle, #editor .actions, .quick {
   margin-block: 12px;
 }
 
@@ -1082,15 +929,19 @@ label.link:focus-within {
 }
 
 #chords select {
-  width: 7rem;
+  min-width: 7.5rem;
   font-weight: 600;
   color: var(--accent);
 }
 
-#lyrics-panel summary {
+#lyrics-panel summary, #more-settings > summary {
   cursor: pointer;
   font-weight: 600;
   padding: 10px 0;
+}
+
+#more-settings > summary {
+  color: var(--accent);
 }
 
 #lyrics, #share-link {
@@ -1151,19 +1002,9 @@ dialog::backdrop {
   padding: 12px 16px;
 }
 
-.folk {
-  margin-top: 20px;
-  border-top: 1px solid var(--border);
-}
-
-.folk h3 {
-  margin: 16px 0 10px;
-  font-size: 1rem;
-}
-
 #folk-songs {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr));
+  grid-template-columns: repeat(2, 1fr);
   gap: 8px;
 }
 
@@ -1186,12 +1027,6 @@ dialog::backdrop {
 
 #folk-songs button:hover {
   border-color: var(--accent);
-}
-
-#folk-songs small {
-  background: var(--accent-soft);
-  padding: 2px 6px;
-  border-radius: 6px;
 }
 
 #install {
@@ -1217,3 +1052,16 @@ dialog::backdrop {
 #account-login .btn { width: 100%; }
 #account-status:empty { display: none; }
 #account-status.error { font-weight: 600; }
+#account-sent:not([hidden]) ~ #ai-box,
+#account-confirm:not([hidden]) ~ #ai-box { display: none; }
+
+@media (min-width: 640px) {
+  #folk-songs { grid-template-columns: repeat(4, 1fr); }
+}
+
+@media (max-width: 360px) {
+  .top, .brand { gap: 8px; }
+  .brand img { width: 28px; height: 28px; }
+  .tools { flex-wrap: nowrap; }
+  .tools .btn { padding-inline: 8px; font-size: 0.9rem; white-space: nowrap; }
+}

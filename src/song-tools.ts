@@ -37,7 +37,7 @@ export function setupSongTools(save: () => void, restart: () => void, song: () =
       const select = document.createElement("select");
       const current = overrides[index];
       const auto = suggestion ? transposeChord(suggestion, shift) : "–";
-      select.add(new Option(auto + " · " + t("chords.auto"), ""));
+      select.add(new Option(auto + " (auto)", ""));
       for (const symbol of new Set([...choices, current])) {
         if (symbol) select.add(new Option(transposeChord(symbol, shift), symbol));
       }

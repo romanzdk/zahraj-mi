@@ -71,8 +71,8 @@
       <symbol id="i-music" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="18" cy="16" r="3" /></symbol>
       <symbol id="i-bookmark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" /></symbol>
       <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M7 11l5 5 5-5M4 20h16" /></symbol>
-      <symbol id="flag-cs" viewBox="0 0 30 20"><rect width="30" height="10" fill="#fff" /><rect y="10" width="30" height="10" fill="#d7141a" /><path d="M0 0l15 10L0 20z" fill="#11457e" /></symbol>
-      <symbol id="flag-en" viewBox="0 0 60 30"><clipPath id="flag-en-t"><path d="M30 15h30v15zv15H0zH0V0zV0h30z" /></clipPath><path d="M0 0v30h60V0z" fill="#012169" /><path d="M0 0l60 30m0-30L0 30" stroke="#fff" stroke-width="6" /><path d="M0 0l60 30m0-30L0 30" clip-path="url(#flag-en-t)" stroke="#C8102E" stroke-width="4" /><path d="M30 0v30M0 15h60" stroke="#fff" stroke-width="10" /><path d="M30 0v30M0 15h60" stroke="#C8102E" stroke-width="6" /></symbol>
+      <symbol id="i-pencil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-4L16 5l3 3L8 19zM14 7l3 3" /></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" /></symbol>
     </svg>
     <header class="top">
       <div class="brand">
@@ -81,15 +81,8 @@
       </div>
       <div class="tools">
         <button type="button" class="btn small" id="account-open" data-i18n="account.signIn" hidden></button>
-        <div class="seg" role="group" data-i18n-label="lang.label">
-          <button type="button" data-lang="cs" title="Čeština"><svg class="flag" aria-hidden="true"><use href="#flag-cs" /></svg><span class="seg-text">CS</span></button>
-          <button type="button" data-lang="en" title="English"><svg class="flag" aria-hidden="true"><use href="#flag-en" /></svg><span class="seg-text">EN</span></button>
-        </div>
-        <div class="seg" role="group" data-i18n-label="theme.label">
-          <button type="button" data-theme-choice="light" data-i18n-label="theme.light"><svg class="icon" aria-hidden="true"><use href="#i-sun" /></svg></button>
-          <button type="button" data-theme-choice="dark" data-i18n-label="theme.dark"><svg class="icon" aria-hidden="true"><use href="#i-moon" /></svg></button>
-          <button type="button" data-theme-choice="system" data-i18n-label="theme.system"><svg class="icon" aria-hidden="true"><use href="#i-monitor" /></svg></button>
-        </div>
+        <button type="button" class="btn small" data-lang="cs" lang="cs" title="Čeština" hidden>CS</button>
+        <button type="button" class="btn small" data-lang="en" lang="en" title="English">EN</button>
       </div>
     </header>
 
@@ -122,6 +115,17 @@
         <p class="muted" data-i18n="account.localSongs"></p>
         <button type="button" class="btn" id="account-logout" data-i18n="ai.logout"></button>
       </div>
+      <div class="ai" id="ai-box">
+        <details id="ai-invite">
+          <summary data-i18n="ai.have"></summary>
+          <form id="ai-form" class="ai-form">
+            <input id="ai-code" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" data-i18n-label="ai.codeLabel" />
+            <button type="submit" class="btn small" data-i18n="ai.use"></button>
+          </form>
+          <p class="muted" id="ai-form-error" role="status"></p>
+        </details>
+        <button type="button" class="link" id="ai-logout" data-i18n="ai.leave" hidden></button>
+      </div>
       <div id="account-turnstile"></div>
       <p role="status" id="account-status"></p>
     </dialog>
@@ -131,18 +135,10 @@
       <section class="hero" aria-labelledby="hero-title">
         <h2 class="hero-title" id="hero-title" data-i18n="hero.title"></h2>
         <p class="hero-lead" data-i18n="hero.lead"></p>
-        <div class="hero-meta">
-          <ul class="hero-pills">
-            <li><svg class="icon" aria-hidden="true"><use href="#i-check" /></svg><span data-i18n="hero.pill.free"></span></li>
-            <li><svg class="icon" aria-hidden="true"><use href="#i-check" /></svg><span data-i18n="hero.pill.noSignup"></span></li>
-            <li><svg class="icon" aria-hidden="true"><use href="#i-check" /></svg><span data-i18n="hero.pill.ai"></span></li>
-          </ul>
-          <a class="hero-more" href="#how-it-works" data-i18n="hero.howItWorks"></a>
-        </div>
       </section>
 
       <section class="card" id="input-card">
-        <h2><span class="step" aria-hidden="true">1</span><span data-i18n="step1.title"></span></h2>
+        <h2 class="sr-only" data-i18n="step1.title"></h2>
         <div id="dropzone" class="dropzone">
           <div class="actions">
             <label class="btn primary">
@@ -156,12 +152,9 @@
               <span data-i18n="step1.upload"></span>
             </label>
           </div>
-          <p class="muted" data-i18n="step1.drop"></p>
-          <button type="button" class="demo" id="demo-button">
-            <img src="./demo/oda-na-radost.png" alt="" width="1600" height="395" />
-            <span data-i18n="step1.demo"></span>
-          </button>
+          <p class="muted drop-hint" data-i18n="step1.drop"></p>
           <p class="links">
+            <button type="button" class="link" id="demo-button" data-i18n="step1.demo"></button>
             <label class="link">
               <input id="xml-input" type="file" accept=".musicxml,.xml,.mxl,application/vnd.recordare.musicxml+xml" class="sr-only" />
               <span data-i18n="step1.musicxml"></span>
@@ -169,18 +162,6 @@
           </p>
         </div>
         <p class="tip" data-i18n="step1.tips"></p>
-        <section class="folk" aria-labelledby="folk-title">
-          <h3 id="folk-title" data-i18n="folk.title"></h3>
-          <div id="folk-songs"></div>
-        </section>
-        <button type="button" class="link" id="install" aria-controls="install-hint" data-i18n="pwa.install" hidden></button>
-        <p id="install-hint" class="tip" data-i18n="pwa.hint" hidden></p>
-        <div id="library" class="library" hidden>
-          <h3 data-i18n="library.title"></h3>
-          <ul id="library-list"></ul>
-          <p id="library-ios" class="tip" data-i18n="library.iosNote" hidden></p>
-        </div>
-
         <div id="preview" class="preview" hidden>
           <div id="pages"></div>
           <p id="page-count" role="status"></p>
@@ -190,24 +171,13 @@
           </div>
         </div>
         <div id="turnstile"></div>
-        <p class="firsttime muted" id="ai-notice"><span data-i18n="ai.notice"></span> <a href="privacy.html" data-i18n="ai.privacy"></a></p>
+        <p class="firsttime muted" id="ai-notice" hidden><span data-i18n="ai.notice"></span> <a href="privacy.html" data-i18n="ai.privacy"></a></p>
         <p class="firsttime" id="ai-remaining" tabindex="-1" hidden></p>
         <div id="more" class="more" tabindex="-1" role="group" aria-labelledby="more-text" hidden>
           <p id="more-text" data-i18n="more.offer"></p>
           <button type="button" class="btn primary" id="more-sign-in" data-i18n="account.signIn" hidden></button>
           <button type="button" class="btn primary" id="more-button" data-i18n="more.button"></button>
           <p id="more-thanks" role="status" tabindex="-1"></p>
-        </div>
-        <div class="ai" id="ai-box">
-          <details id="ai-invite">
-            <summary data-i18n="ai.have"></summary>
-            <form id="ai-form" class="ai-form">
-              <input id="ai-code" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" data-i18n-label="ai.codeLabel" />
-              <button type="submit" class="btn small" data-i18n="ai.use"></button>
-            </form>
-            <p class="muted" id="ai-form-error" role="status"></p>
-          </details>
-          <button type="button" class="link" id="ai-logout" data-i18n="ai.logout" hidden></button>
         </div>
         <div id="status" class="status" role="status" aria-live="polite" hidden>
           <span class="spinner" aria-hidden="true"></span>
@@ -221,13 +191,11 @@
       </section>
 
       <section class="card" id="player-card" hidden>
-        <h2><span class="step" aria-hidden="true">2</span><span data-i18n="step2.title"></span></h2>
+        <h2 id="song-title" data-i18n="step2.title"></h2>
         <div id="shared-banner" hidden>
           <strong data-i18n="share.received"></strong>
           <button class="btn small" id="save-shared" data-i18n="share.save"></button>
         </div>
-        <p class="muted" id="melody-info"></p>
-
         <div class="transport">
           <button type="button" class="btn primary big" id="play-button" data-i18n="player.play"></button>
           <button type="button" class="btn" id="pitch-button" data-i18n="player.pitch"></button>
@@ -237,53 +205,26 @@
 
         <div class="controls">
           <label>
-            <span><span data-i18n="player.tempo"></span>: <output id="tempo-value"></output> BPM</span>
+            <span><span data-i18n="player.tempo"></span>: <output id="tempo-value"></output></span>
             <input id="tempo" type="range" min="30" max="220" step="1" />
           </label>
-
           <div class="field">
-            <span><span data-i18n="player.transpose"></span>: <output id="transpose-value"></output> <span data-i18n="player.semitones"></span></span>
+            <span><span data-i18n="player.transpose"></span>: <output id="transpose-value"></output></span>
             <div class="stepper">
               <button type="button" class="btn small" id="transpose-down" aria-label="-1">−</button>
-              <button type="button" class="btn small" id="transpose-reset">0</button>
+              <button type="button" class="btn small" id="transpose-reset" data-i18n="player.original"></button>
               <button type="button" class="btn small" id="transpose-up" aria-label="+1">+</button>
             </div>
           </div>
-
           <label>
             <span data-i18n="player.voice"></span>
             <select id="voice"></select>
           </label>
-
-          <label>
-            <span data-i18n="player.instrument"></span>
-            <select id="instrument">
-              <option value="piano" data-i18n="instrument.piano"></option>
-              <option value="flute" data-i18n="instrument.flute"></option>
-              <option value="guitar" data-i18n="instrument.guitar"></option>
-              <option value="violin" data-i18n="instrument.violin"></option>
-              <option value="organ" data-i18n="instrument.organ"></option>
-            </select>
-          </label>
-
-          <div class="field">
-            <span data-i18n="player.measures"></span>
-            <div class="stepper">
-              <input id="from-measure" type="number" min="1" inputmode="numeric" />
-              <span>–</span>
-              <input id="to-measure" type="number" min="1" inputmode="numeric" />
-            </div>
-          </div>
-
-          <div class="field checks">
-            <label class="check"><input id="count-in" type="checkbox" checked /> <span data-i18n="player.countIn"></span></label>
-            <label class="check"><input id="repeats" type="checkbox" checked /> <span data-i18n="player.repeats"></span></label>
-            <label class="check"><input id="accompaniment" type="checkbox" aria-controls="chords" /> <span data-i18n="chords.enable"></span></label>
-            <label class="check"><input id="loop" type="checkbox" /> <span data-i18n="player.loop"></span></label>
-          </div>
+          <label class="check"><input id="accompaniment" type="checkbox" aria-controls="chords" /> <span data-i18n="chords.enable"></span></label>
         </div>
 
         <div id="chords" hidden></div>
+        <div id="score" class="score"></div>
         <details id="lyrics-panel">
           <summary data-i18n="lyrics.title"></summary>
           <textarea id="lyrics" rows="6" maxlength="32000" data-i18n-label="lyrics.title"></textarea>
@@ -298,9 +239,13 @@
           </div>
           <div id="sing-text" tabindex="0"></div>
         </dialog>
-        <button class="btn" id="share-button" data-i18n="share.title"></button>
+        <div class="actions quick">
+          <button class="btn" id="share-button" data-i18n="share.title"></button>
+          <button type="button" class="btn" id="download-mp3" data-i18n="download.mp3"></button>
+        </div>
         <dialog id="share" aria-labelledby="share-title">
           <h2 id="share-title" data-i18n="share.title"></h2>
+          <p data-i18n="share.intro"></p>
           <label class="check"><input id="rights" type="checkbox" required autocomplete="off" /><span data-i18n="share.rights"></span></label>
           <div id="share-result" hidden>
             <input id="share-link" type="text" readonly data-i18n-label="share.link" />
@@ -310,37 +255,78 @@
           <p role="status" id="share-message"></p>
           <button class="btn" data-i18n="dialog.close"></button>
         </dialog>
-        <button class="btn" id="edit-toggle" aria-controls="editor" aria-expanded="false" data-i18n="edit.toggle"></button>
-        <div id="editor" hidden>
-          <div class="actions">
-            <label><span data-i18n="edit.meter"></span> <select id="meter"></select></label>
-            <button class="btn" id="undo" data-i18n="edit.undo"></button>
+        <details id="more-settings">
+          <summary data-i18n="player.more"></summary>
+          <p class="muted" id="melody-info"></p>
+          <div class="controls">
+            <label>
+              <span data-i18n="player.instrument"></span>
+              <select id="instrument">
+                <option value="piano" data-i18n="instrument.piano"></option>
+                <option value="flute" data-i18n="instrument.flute"></option>
+                <option value="guitar" data-i18n="instrument.guitar"></option>
+                <option value="violin" data-i18n="instrument.violin"></option>
+                <option value="organ" data-i18n="instrument.organ"></option>
+              </select>
+            </label>
+            <div class="field">
+              <span data-i18n="player.measures"></span>
+              <div class="stepper">
+                <input id="from-measure" type="number" min="1" inputmode="numeric" />
+                <span>–</span>
+                <input id="to-measure" type="number" min="1" inputmode="numeric" />
+              </div>
+            </div>
+            <div class="field checks">
+              <label class="check"><input id="count-in" type="checkbox" checked /> <span data-i18n="player.countIn"></span></label>
+              <label class="check"><input id="repeats" type="checkbox" checked /> <span data-i18n="player.repeats"></span></label>
+              <label class="check"><input id="loop" type="checkbox" /> <span data-i18n="player.loop"></span></label>
+            </div>
           </div>
-          <div id="note-list"></div>
-          <div class="actions">
-            <button class="btn" id="previous-note" data-i18n-label="edit.prev">←</button>
-            <output id="selected-note"></output>
-            <button class="btn" id="next-note" data-i18n-label="edit.next">→</button>
+          <button class="btn" id="edit-toggle" aria-controls="editor" aria-expanded="false" data-i18n="edit.toggle"></button>
+          <div id="editor" hidden>
+            <div class="actions">
+              <label><span data-i18n="edit.meter"></span> <select id="meter"></select></label>
+              <button class="btn" id="undo" data-i18n="edit.undo"></button>
+            </div>
+            <div id="note-list"></div>
+            <div class="actions">
+              <button class="btn" id="previous-note" data-i18n-label="edit.prev">←</button>
+              <output id="selected-note"></output>
+              <button class="btn" id="next-note" data-i18n-label="edit.next">→</button>
+            </div>
+            <p class="muted" id="shift-label" data-i18n="edit.pitch"></p>
+            <div class="actions" role="group" aria-labelledby="shift-label">
+              <button class="btn" data-shift="-12">−12</button>
+              <button class="btn" data-shift="-1">−1</button>
+              <button class="btn" data-shift="1">+1</button>
+              <button class="btn" data-shift="12">+12</button>
+            </div>
+            <div class="actions">
+              <label><span data-i18n="edit.duration"></span> <select id="duration"></select></label>
+              <button class="btn" id="insert-note" data-i18n="edit.insert"></button>
+              <button class="btn" id="remove-note" data-i18n="edit.remove"></button>
+            </div>
           </div>
-          <div class="actions" role="group" data-i18n-label="edit.pitch">
-            <button class="btn" data-shift="-12">−12</button>
-            <button class="btn" data-shift="-1">−1</button>
-            <button class="btn" data-shift="1">+1</button>
-            <button class="btn" data-shift="12">+12</button>
+          <div class="actions downloads">
+            <button type="button" class="btn" id="download-midi" data-i18n="download.midi"></button>
+            <button type="button" class="btn" id="download-xml" data-i18n="download.musicxml"></button>
           </div>
-          <div class="actions">
-            <label><span data-i18n="edit.duration"></span> <select id="duration"></select></label>
-            <button class="btn" id="insert-note" data-i18n="edit.insert"></button>
-            <button class="btn" id="remove-note" data-i18n="edit.remove"></button>
-          </div>
-        </div>
-        <div id="score" class="score"></div>
+        </details>
+      </section>
 
-        <div class="actions downloads">
-          <button type="button" class="btn" id="download-midi" data-i18n="download.midi"></button>
-          <button type="button" class="btn" id="download-mp3" data-i18n="download.mp3"></button>
-          <button type="button" class="btn" id="download-xml" data-i18n="download.musicxml"></button>
+      <section class="card" id="songs">
+        <div id="library" class="library" hidden>
+          <h2 data-i18n="library.title"></h2>
+          <ul id="library-list"></ul>
+          <p id="library-ios" class="tip" data-i18n="library.iosNote" hidden></p>
         </div>
+        <section aria-labelledby="folk-title">
+          <h2 id="folk-title" data-i18n="folk.title"></h2>
+          <div id="folk-songs"></div>
+        </section>
+        <button type="button" class="link" id="install" aria-controls="install-hint" data-i18n="pwa.install" hidden></button>
+        <p id="install-hint" class="tip" data-i18n="pwa.hint" hidden></p>
       </section>
 
       <section class="landing" id="how-it-works" aria-labelledby="how-title">
@@ -418,9 +404,13 @@
         <p class="meta-links">
           <a href="privacy.html" data-i18n="footer.privacyLink"></a>
           <a href="https://github.com/romanzdk/zahraj-mi/blob/main/THIRD_PARTY_NOTICES.md" data-i18n="footer.credits"></a>
-          <span>AGPL-3.0</span>
+          <a href="https://github.com/romanzdk/zahraj-mi" data-i18n="footer.source"></a>
         </p>
-        <a class="btn small" href="https://github.com/romanzdk/zahraj-mi" target="_blank" rel="noopener" data-i18n="footer.star">Dát hvězdičku na GitHubu</a>
+        <div class="seg" role="group" data-i18n-label="theme.label">
+          <button type="button" data-theme-choice="light" data-i18n-label="theme.light"><svg class="icon" aria-hidden="true"><use href="#i-sun" /></svg></button>
+          <button type="button" data-theme-choice="dark" data-i18n-label="theme.dark"><svg class="icon" aria-hidden="true"><use href="#i-moon" /></svg></button>
+          <button type="button" data-theme-choice="system" data-i18n-label="theme.system"><svg class="icon" aria-hidden="true"><use href="#i-monitor" /></svg></button>
+        </div>
       </div>
     </footer>
 
