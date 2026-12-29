@@ -1,3 +1,4 @@
+import { countEvent } from "./analytics";
 import { commonChords, melodyKey, suggestChords, transposeChord, type ChordMap } from "./chords";
 import { t } from "./i18n";
 import type { Melody } from "./melody";
@@ -106,6 +107,7 @@ export function setupSongTools(save: () => void, restart: () => void, song: () =
       return;
     }
     result.hidden = false;
+    countEvent("sdileno");
     const url = link.value;
     try {
       await drawQr(qr, url);

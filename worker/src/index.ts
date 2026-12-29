@@ -180,7 +180,7 @@ const accountCounter = (env: Env, id: string): Counter => ({
 
 async function ipCounter(env: Env, request: Request): Promise<Counter> {
   const text = new TextEncoder();
-  const secret = await crypto.subtle.importKey("raw", text.encode(env.TURNSTILE_SECRET_KEY), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const secret = await crypto.subtle.importKey("raw", text.encode(env.TURNSTILE_SECRET_KEY || env.OPENROUTER_API_KEY), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   // Object names stay readable in Cloudflare, so the address itself must not be one.
   const mac = await crypto.subtle.sign("HMAC", secret, text.encode(network(request.headers.get("CF-Connecting-IP") ?? "")));
   const hash = [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -281,8 +281,17 @@ export default {
 
     const invited = request.headers.has("Authorization");
     const code = bearer(request);
-    const name = code ? await env.KV.get(`code:${code}`) : null;
-    if (invited && (!code || name === null)) return json({ error: "invalid_code" }, 401);
+    let name: string | null = null;
+    if (invited) {
+      const networkKey = (await ipCounter(env, request)).name;
+      const attempts = env.USAGE.get(env.USAGE.idFromName(`guesses:${networkKey}`));
+      const hour = String(Math.floor(Date.now() / 3_600_000));
+      // Reserve before looking up the code so concurrent guesses cannot bypass the limit.
+      if (!(await attempts.take(10, hour, 1))) return json({ error: "invite_limit" }, 429);
+      name = code ? await env.KV.get(`code:${code}`) : null;
+      if (name === null) return json({ error: "invalid_code" }, 401);
+      await attempts.giveBack(hour);
+    }
     const visitor = visitorId(request);
     const user = !code && trusted ? await currentUser(request, env) : null;
     const person = code ? inviteCounter(env, code)

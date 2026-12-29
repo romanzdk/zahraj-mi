@@ -9,3 +9,17 @@ export async function setLanguage(page: Page, lang: "cs" | "en"): Promise<void> 
 export async function openMoreSettings(page: Page): Promise<void> {
   await page.locator("#more-settings > summary").click();
 }
+
+/** Records GoatCounter events; the no-op setter keeps the real count.js from replacing the stub. */
+export async function recordEvents(page: Page): Promise<() => Promise<string[]>> {
+  await page.addInitScript(() => {
+    const seen: string[] = [];
+    const goatcounter = {};
+    Object.defineProperty(goatcounter, "count", {
+      get: () => (vars?: { path: string; event?: boolean }) => vars?.event && seen.push(vars.path),
+      set: () => {},
+    });
+    Object.assign(window, { goatcounter, seenEvents: seen });
+  });
+  return () => page.evaluate(() => (window as unknown as { seenEvents: string[] }).seenEvents);
+}

@@ -1,7 +1,7 @@
 // Note reading against a mocked Worker and robot check. Needs a build with VITE_AI_API_URL=https://ai.invalid.
 import { rmSync, writeFileSync } from "node:fs";
 import { expect, test, type Page, type Request, type Route } from "@playwright/test";
-import { setLanguage } from "./helpers";
+import { recordEvents, setLanguage } from "./helpers";
 
 let cspViolations: string[] = [];
 
@@ -138,15 +138,7 @@ test("after three songs it offers signing in", async ({ page }) => {
 });
 
 test("after the songs of an account it offers the pack and counts the interest once", async ({ page }) => {
-  await page.addInitScript(() => {
-    const seen: string[] = [];
-    const goatcounter = {};
-    Object.defineProperty(goatcounter, "count", {
-      get: () => (vars?: { path: string; event?: boolean }) => vars?.event && seen.push(vars.path),
-      set: () => {},
-    });
-    Object.assign(window, { goatcounter, seenEvents: seen });
-  });
+  const events = await recordEvents(page);
   await mockTurnstile(page);
   const seen = await mockWorker(page, { json: { remaining: 1, siteKey: "site-key", account: true } }, [read(0)]);
   await openCzech(page);
@@ -163,7 +155,7 @@ test("after the songs of an account it offers the pack and counts the interest o
   await expect(page.locator("#more-thanks")).toContainText("Koupit balíček zatím nejde");
   await expect(page.locator("#more-button")).toBeHidden();
   await expect(page.locator("#more-thanks")).toBeFocused();
-  expect(await page.evaluate(() => (window as unknown as { seenEvents: string[] }).seenEvents)).toEqual(["rozpoznano", "chci-dalsi"]);
+  expect(await events()).toEqual(["cteni-zahajeno", "rozpoznano", "limit", "chci-dalsi"]);
   await page.screenshot({ path: "test-results/screenshots/more.png", fullPage: true });
 });
 
@@ -186,11 +178,13 @@ for (const [reply, text] of [
 ] as const) {
   test(`explains ${(reply.json as { error: string }).error} and lets the visitor try again`, async ({ page }) => {
     await mockTurnstile(page);
+    const events = await recordEvents(page);
     await mockWorker(page, free(3), [reply, read(2)]);
     await openCzech(page);
     await pickPhoto(page);
     await page.locator("#recognize-button").click();
     await expect(page.locator("#status.error")).toContainText(text);
+    expect(await events()).toEqual(["cteni-zahajeno", reply.status === 429 ? "limit" : "cteni-selhalo"]);
     await expect(page.locator("#ai-remaining")).toHaveText("Zdarma ti zbývá 3 z 3 písniček.");
     await expect(page.locator("#recognize-button")).toBeFocused();
     await page.locator("#recognize-button").click();
@@ -426,7 +420,7 @@ test("an invite link reads without the robot check and the 3-song limit", async 
   const outside: string[] = [];
   page.on("request", (r) => r.url().includes("challenges.cloudflare.com") && outside.push(r.url()));
   const seen = await mockWorker(page, { json: { name: "Jana", remaining: 5 } }, [read(4)]);
-  await openCzech(page, "./?kod=test-code-123");
+  await openCzech(page, "./#kod=test-code-123");
   await expect(page.locator("#ai-remaining")).toHaveText("Pozvánka: Jana, dnes zbývá 5.");
   expect(page.url()).not.toContain("kod=");
   await pickPhoto(page);

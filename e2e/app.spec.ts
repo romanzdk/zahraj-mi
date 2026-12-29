@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { openMoreSettings, setLanguage } from "./helpers";
+import { recordEvents, openMoreSettings, setLanguage } from "./helpers";
 
 // Ode to Joy as written in public/demo/oda-na-radost.musicxml.
 const EXPECTED = [
@@ -194,20 +194,6 @@ test("a tap on play survives a re-render while the finger is down", async ({ pag
   await expect(page.locator("#play-button")).toHaveText("Stop");
 });
 
-/** Records GoatCounter events; the no-op setter keeps the real count.js from replacing the stub. */
-async function recordEvents(page: Page): Promise<() => Promise<string[]>> {
-  await page.addInitScript(() => {
-    const seen: string[] = [];
-    const goatcounter = {};
-    Object.defineProperty(goatcounter, "count", {
-      get: () => (vars?: { path: string; event?: boolean }) => vars?.event && seen.push(vars.path),
-      set: () => {},
-    });
-    Object.assign(window, { goatcounter, seenEvents: seen });
-  });
-  return () => page.evaluate(() => (window as unknown as { seenEvents: string[] }).seenEvents);
-}
-
 test("counts one playback event per loaded song, the demo separately", async ({ page }) => {
   const events = await recordEvents(page);
   await page.goto("./");
@@ -399,6 +385,7 @@ test("MP3 uses the transposed sample and plays a repeat only when enabled", asyn
 });
 
 test("accompaniment, lyrics and rights-gated sharing survive a trip to another library", async ({ page }) => {
+  const events = await recordEvents(page);
   await page.goto("./");
   await setLanguage(page, "cs");
   await page.locator("#demo-button").click();
@@ -426,6 +413,7 @@ test("accompaniment, lyrics and rights-gated sharing survive a trip to another l
   await expect(page.locator("#share-link")).toBeHidden();
   await page.locator("#rights").check();
   await expect(page.locator("#qr")).toBeVisible();
+  expect(await events()).toContain("sdileno");
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 812 });
     await expect.poll(() => page.locator("#qr").evaluate(canvas => {
@@ -540,4 +528,41 @@ test("home screen action offers Safari instructions or a single native prompt", 
     await expect(page.locator("body")).toHaveAttribute("data-prompt", "shown");
     await expect(button).toBeHidden();
   }
+});
+
+test("upload is primary on desktop and camera on small screens", async ({ page }) => {
+  await page.goto("./");
+  const primary = page.locator("#dropzone label.primary input");
+  await expect(primary).toHaveAttribute("id", await page.evaluate(() => matchMedia("(pointer: coarse)").matches) ? "camera-input" : "file-input");
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect(primary).toHaveAttribute("id", "camera-input");
+  await page.locator("#demo-button").click();
+  await page.locator("#score svg").first().waitFor();
+  await expect(page.locator("#score")).toBeInViewport();
+  await expect(page.locator("#play-button")).toBeInViewport();
+  for (const width of [320, 390, 720]) {
+    await page.setViewportSize({ width, height: 640 });
+    const score = (await page.locator("#score").boundingBox())!;
+    expect((await page.locator("#tempo").boundingBox())!.y).toBeGreaterThan(score.y + score.height);
+  }
+});
+
+test("editor arrows select and transpose notes while keeping focus", async ({ page }) => {
+  await page.goto("./");
+  await page.locator("#demo-button").click();
+  await page.locator("#score svg").first().waitFor();
+  await openMoreSettings(page);
+  await page.locator("#edit-toggle").click();
+  const notes = page.locator("#note-list button");
+  await notes.first().click();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowRight");
+  await expect(notes.nth(1)).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  expect((await pitches(page))[1]).toBe(72);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowLeft");
+  await expect(notes.first()).toBeFocused();
+  await page.locator("#duration").press("ArrowDown");
+  expect(await pitches(page)).toEqual(EXPECTED);
 });

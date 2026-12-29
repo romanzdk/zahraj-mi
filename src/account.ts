@@ -1,4 +1,5 @@
 // Optional sign-in: a link by e-mail or Google. The session is a cookie of the Worker, which scripts cannot read.
+import { countEvent } from "./analytics";
 import { AiError, API, call, checkAccess } from "./ai";
 import { getLang, t, type Key } from "./i18n";
 import { pendingVoucher, voucherLink } from "./vouchers";
@@ -90,6 +91,7 @@ export function setupAccount(onChange: () => void): () => void {
   function setUser(user: { email: string; admin?: boolean; bonusSongs: number } | null): void {
     const changed = signedIn !== (user !== null);
     signedIn = user !== null;
+    if (changed && signedIn) countEvent("prihlaseno");
     remember(signedIn);
     showBalance(user?.bonusSongs ?? 0);
     setText(open, user ? "account.open" : "account.signIn");

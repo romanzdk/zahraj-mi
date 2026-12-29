@@ -683,3 +683,25 @@ describe("a visitor who leaves during the reading", () => {
     expect(await me.json()).toMatchObject({ remaining: 3 });
   });
 });
+
+it.each(["turnstile-secret", ""])("limits invite guesses per network and hour with Turnstile key %j", async (key) => {
+  const e = env(undefined, "2", { TURNSTILE_SECRET_KEY: key });
+  const check = (code: string, ip = "192.0.2.1", read = false) => worker.fetch(req(read ? "/api/recognize" : "/api/me", {
+    method: read ? "POST" : "GET",
+    headers: { Authorization: "Bearer " + code, "CF-Connecting-IP": ip },
+  }), e);
+  const now = vi.spyOn(Date, "now").mockReturnValue(0);
+  try {
+    for (let i = 0; i < 10; i++) {
+      expect((await check("abc123")).status).toBe(200);
+      expect((await check(i ? "wrong123" : "bad format")).status).toBe(401);
+    }
+    expect((await check("abc123", undefined, true)).status).toBe(429);
+    expect((await check("wrong123")).status).toBe(429);
+    expect((await check("wrong123", "192.0.2.2")).status).toBe(401);
+    now.mockReturnValue(3600000);
+    expect((await check("abc123")).status).toBe(200);
+  } finally {
+    now.mockRestore();
+  }
+});
