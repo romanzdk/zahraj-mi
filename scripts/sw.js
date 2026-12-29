@@ -25,9 +25,12 @@ self.addEventListener("fetch", event => {
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
 
   if (request.mode === "navigate") {
-    if (![self.registration.scope, self.registration.scope + "index.html"].includes(url.origin + url.pathname)) return;
+    const route = url.origin + url.pathname;
+    if (!route.startsWith(self.registration.scope)) return;
+    const page = route.slice(self.registration.scope.length) + (route.endsWith("/") ? "index.html" : "");
+    if (!FILES.includes(page) || !page.endsWith(".html")) return;
     // Keep the installed HTML paired with its hashed chunks until a new install succeeds.
-    event.respondWith(fetch(request).catch(async () => (await caches.open(name)).match("index.html")));
+    event.respondWith(fetch(request).catch(async () => (await caches.open(name)).match(page)));
     return;
   }
   url.search = "";

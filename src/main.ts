@@ -564,9 +564,6 @@ function fillVoiceOptions(): void {
 
 function renderLanguage(lang: Lang): void {
   setLang(lang);
-  document.querySelectorAll<HTMLButtonElement>("[data-lang]").forEach((b) => {
-    b.hidden = b.dataset.lang === lang;
-  });
   fillVoiceOptions();
   editor.render();
   songTools.renderChords();
@@ -792,14 +789,16 @@ for (const song of folkSongs) {
   button.type = "button";
   button.dataset.song = song.id;
   button.textContent = song.title;
-  button.onclick = () => {
-    resetInput();
-    openMelody(song.xml);
-    songTools.restore(song);
-    focusPlayer();
-    void drawScore(song.xml).catch(err => setStatus("status.notDrawn", {}, true, String(err)));
-  };
+  button.onclick = () => openFolkSong(song);
   $("folk-songs").append(button);
+}
+
+function openFolkSong(song: typeof folkSongs[number]) {
+  resetInput();
+  openMelody(song.xml);
+  songTools.restore(song);
+  focusPlayer();
+  void drawScore(song.xml).catch(err => setStatus("status.notDrawn", {}, true, String(err)));
 }
 
 els.demoButton.addEventListener("click", async () => {
@@ -937,7 +936,10 @@ els.downloadXml.addEventListener("click", () => {
 
 document.querySelectorAll<HTMLButtonElement>("[data-lang]").forEach((b) => {
   b.addEventListener("click", () => {
-    renderLanguage(b.dataset.lang as Lang);
+    const lang = b.dataset.lang as Lang;
+    const path = import.meta.env.BASE_URL + (lang === "en" ? "en/" : "");
+    history.replaceState(history.state, "", path + location.search + location.hash);
+    renderLanguage(lang);
     document.querySelector<HTMLButtonElement>("[data-lang]:not([hidden])")?.focus();
   });
 });
@@ -1027,6 +1029,14 @@ $("save-shared").onclick = () => {
 
 function openShare() {
   const hash = location.hash;
+  if (hash.startsWith("#pisen=")) {
+    const song = folkSongs.find(item => item.id === hash.slice("#pisen=".length));
+    if (song) {
+      history.replaceState(history.state, "", location.pathname + location.search);
+      openFolkSong(song);
+    }
+    return;
+  }
   if (!hash.startsWith("#s=")) return;
   history.replaceState(null, "", location.pathname + location.search);
   try {

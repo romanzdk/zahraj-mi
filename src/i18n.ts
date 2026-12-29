@@ -1,6 +1,19 @@
 export type Lang = "cs" | "en";
 
 const cs = {
+  "page.title": "Zahraj noty – noty z fotky jako melodie ke zpívání",
+  "page.description": "Vyfoť noty, aplikace je přečte a zahraje melodii, do které můžeš zpívat. Noty čte AI. Tři písničky zdarma, bez registrace.",
+  "page.alt": "Úvodní stránka Zahraj noty s možností vyfotit noty nebo nahrát fotky a PDF",
+  "folk.pages": "Noty a texty lidových písniček",
+  "faq.title": "Časté otázky",
+  "faq.features": "Co aplikace umí?",
+  "faq.featuresAnswer": "Vyfoť noty nebo nahraj PDF. Aplikace přečte melodii a zahraje ji. Můžeš změnit tempo, opravit noty a zpívat podle textu.",
+  "faq.price": "Kolik to stojí?",
+  "faq.priceAnswer": "Bez přihlášení si můžeš nechat přečíst 3 písničky zdarma. S účtem získáš další 3 zdarma.",
+  "faq.photo": "Co se děje s fotkou?",
+  "faq.photoAnswer": "Fotku pošleme umělé inteligenci (AI), která z ní přečte noty. Na našem serveru fotku neukládáme.",
+  "faq.limits": "Jaké noty aplikace nepřečte spolehlivě?",
+  "faq.limitsAnswer": "Nejlépe funguje jedna tištěná melodie. Ručně psané noty, husté klavírní zápisy a akordy může aplikace přečíst chybně.",
   "player.repeats": "Hrát opakování",
   "edit.toggle": "Upravit noty",
   "edit.meter": "Takt",
@@ -228,6 +241,19 @@ const cs = {
 };
 
 const en: Record<keyof typeof cs, string> = {
+  "page.title": "Zahraj noty – Play sheet music from a photo",
+  "page.description": "Take a photo of sheet music or upload a PDF. AI reads the notes so you can play the melody and sing along. Try 3 songs for free without signing up.",
+  "page.alt": "Zahraj noty home screen with buttons to take a photo or upload photos and PDFs",
+  "folk.pages": "Sheet music and lyrics for Czech folk songs (in Czech)",
+  "faq.title": "Frequently asked questions",
+  "faq.features": "What can the app do?",
+  "faq.featuresAnswer": "Take a photo of sheet music or upload a PDF. The app reads and plays the melody. You can change the tempo, correct notes and sing along with the lyrics.",
+  "faq.price": "How much does it cost?",
+  "faq.priceAnswer": "You can scan 3 songs for free without signing in. Create an account to scan 3 more for free.",
+  "faq.photo": "What happens to my photo?",
+  "faq.photoAnswer": "We send your photo to an AI model to read the notes. We do not store the photo on our server.",
+  "faq.limits": "What sheet music is difficult to read?",
+  "faq.limitsAnswer": "A single printed melody works best. The app can make mistakes with handwriting, dense piano scores and chords.",
   "player.repeats": "Play repeats",
   "edit.toggle": "Edit notes",
   "edit.meter": "Time signature",
@@ -458,18 +484,7 @@ export type Key = keyof typeof cs;
 
 const dictionaries: Record<Lang, Record<Key, string>> = { cs, en };
 
-function initialLang(): Lang {
-  if (typeof window === "undefined") return "cs";
-  try {
-    const saved = localStorage.getItem("lang");
-    if (saved === "cs" || saved === "en") return saved;
-  } catch {
-    // storage may be blocked
-  }
-  return navigator.language.toLowerCase().startsWith("cs") || navigator.language.toLowerCase().startsWith("sk") ? "cs" : "en";
-}
-
-let lang: Lang = initialLang();
+let lang: Lang = typeof document !== "undefined" && document.documentElement.lang === "en" ? "en" : "cs";
 
 export function getLang(): Lang {
   return lang;
@@ -499,5 +514,34 @@ export function applyTranslations(root: Document = document, language: Lang = la
     const text = messages[el.dataset.i18nLabel as Key];
     el.setAttribute("aria-label", text);
     if (el.tagName === "BUTTON") el.title = text;
+  });
+  root.querySelectorAll<HTMLButtonElement>("[data-lang]").forEach(button => {
+    button.hidden = button.dataset.lang === language;
+  });
+  const faq = root.querySelector("#faq-data");
+  if (!faq) return;
+  const url = root.querySelector(`link[hreflang="${language}"]`)!.getAttribute("href")!;
+  root.title = messages["page.title"];
+  root.querySelector("link[rel=canonical]")!.setAttribute("href", url);
+  root.querySelector('meta[name="description"]')!.setAttribute("content", messages["page.description"]);
+  for (const [key, value] of Object.entries({
+    title: root.title, description: messages["page.description"], url,
+    locale: language === "cs" ? "cs_CZ" : "en_US", "image:alt": messages["page.alt"],
+  })) root.querySelector(`meta[property="og:${key}"]`)!.setAttribute("content", value);
+  const app = root.querySelector('script[type="application/ld+json"]')!;
+  app.textContent = JSON.stringify({
+    ...JSON.parse(app.textContent!), url, description: messages["page.description"],
+    featureList: language === "en"
+      ? ["AI sheet music scanning from photos and PDFs", "Czech folk songs", "Piano accompaniment",
+        "Sing-along lyrics", "Note and meter editing", "MP3 and MIDI export", "Link and QR sharing", "Offline playback"]
+      : ["Čtení not z fotek a PDF pomocí AI", "České lidové písně", "Klavírní doprovod",
+        "Velký text pro společné zpívání", "Úprava not a taktu", "Export MP3 a MIDI", "Sdílení odkazem a QR kódem", "Přehrávání offline"],
+  });
+  faq.textContent = JSON.stringify({
+    "@context": "https://schema.org", "@type": "FAQPage",
+    mainEntity: Array.from(root.querySelectorAll("#faq details"), item => ({
+      "@type": "Question", name: item.querySelector("summary")!.textContent,
+      acceptedAnswer: { "@type": "Answer", text: item.querySelector("p")!.textContent },
+    })),
   });
 }

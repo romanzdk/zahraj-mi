@@ -107,3 +107,26 @@ describe("index.html", () => {
     }
   });
 });
+
+describe("localized landing pages", () => {
+  for (const language of ["cs", "en"] as const) {
+    it(`matches visible FAQ and search metadata in ${language}`, () => {
+      const page = doc.cloneNode(true) as Document;
+      applyTranslations(page, language);
+      const url = SITE + (language === "en" ? "en/" : "");
+      expect(page.querySelector("link[rel=canonical]")?.getAttribute("href")).toBe(url);
+      for (const code of ["cs", "en", "x-default"]) {
+        expect(page.querySelector(`link[hreflang="${code}"]`)?.getAttribute("href")).toBe(SITE + (code === "en" ? "en/" : ""));
+      }
+      expect(page.querySelectorAll("#faq details")).toHaveLength(4);
+      expect(page.querySelector('meta[property="og:url"]')?.getAttribute("content")).toBe(url);
+      const faq = JSON.parse(page.querySelector("#faq-data")!.textContent!);
+      expect(faq["@type"]).toBe("FAQPage");
+      expect(faq.mainEntity).toHaveLength(4);
+      page.querySelectorAll("#faq details").forEach((item, index) => {
+        expect(faq.mainEntity[index].name).toBe(item.querySelector("summary")!.textContent);
+        expect(faq.mainEntity[index].acceptedAnswer.text).toBe(item.querySelector("p")!.textContent);
+      });
+    });
+  }
+});

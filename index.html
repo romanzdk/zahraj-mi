@@ -20,6 +20,9 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Zahraj noty" />
     <link rel="canonical" href="https://zahrajnoty.cz/" />
+    <link rel="alternate" hreflang="cs" href="https://zahrajnoty.cz/" />
+    <link rel="alternate" hreflang="en" href="https://zahrajnoty.cz/en/" />
+    <link rel="alternate" hreflang="x-default" href="https://zahrajnoty.cz/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Zahraj noty" />
     <meta property="og:locale" content="cs_CZ" />
@@ -47,14 +50,10 @@
         "image": "https://zahrajnoty.cz/og.png",
         "screenshot": "https://zahrajnoty.cz/og.png",
         "license": "https://www.gnu.org/licenses/agpl-3.0.html",
-        "author": { "@type": "Person", "name": "Roman Žydyk" },
-        "featureList": [
-          "Čtení not z fotek a PDF pomocí AI", "Osm českých lidových písní",
-          "Přehrávání melodie s klavírním doprovodem", "Velký text pro společné zpívání",
-          "Úprava not a taktu", "Export MP3 a MIDI", "Sdílení odkazem a QR kódem", "Přehrávání offline"
-        ]
+        "author": { "@type": "Person", "name": "Roman Žydyk" }
       }
     </script>
+    <script type="application/ld+json" id="faq-data"></script>
     <script src="./init.js"></script>
   </head>
   <body>
@@ -403,6 +402,29 @@
             </article>
           </div>
         </div>
+        <section class="landing-block" id="faq" aria-labelledby="faq-title">
+          <h2 id="faq-title" data-i18n="faq.title"></h2>
+          <details>
+            <summary data-i18n="faq.features"></summary>
+            <p data-i18n="faq.featuresAnswer"></p>
+          </details>
+          <details>
+            <summary data-i18n="faq.price"></summary>
+            <p data-i18n="faq.priceAnswer"></p>
+          </details>
+          <details>
+            <summary data-i18n="faq.photo"></summary>
+            <p data-i18n="faq.photoAnswer"></p>
+          </details>
+          <details>
+            <summary data-i18n="faq.limits"></summary>
+            <p data-i18n="faq.limitsAnswer"></p>
+          </details>
+        </section>
+        <details class="landing-block">
+          <summary data-i18n="folk.pages"></summary>
+          <ul id="song-pages"></ul>
+        </details>
       </section>
     </main>
 
