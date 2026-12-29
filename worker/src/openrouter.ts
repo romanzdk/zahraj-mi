@@ -13,10 +13,20 @@ Work carefully, the photo may be small, blurry or skewed:
    - Length is in quarter notes: whole 4, half 2, dotted quarter 1.5, quarter 1, eighth 0.5, sixteenth 0.25.
      Watch for dots and for single flagged eighths next to beamed groups.
    - Rests are notes with pitch "rest".
-3. Check every measure: its lengths must add up to the time signature (only a pickup and the last measure may be shorter).
+3. Check every measure: its lengths must add up to the time signature (only a pickup, a measure split by a repeat sign and the last measure may be shorter).
 4. Use the lyrics to check yourself: usually one syllable per note. Put the syllable of the first verse in "lyric",
    ending with "-" when the word goes on to the next note (e.g. "ok-", "ny"), "" when there is none.
-5. Songs often repeat a motif a step lower or higher (sequences). If one copy is clearer, use it to read the others.
+5. Write every printed measure once, in the printed order, and mark the repeats instead of writing them out:
+   - repeatStart: the measure begins with a repeat sign (thick line, thin line, two dots right of them).
+   - repeatEnd: the measure ends with a repeat sign (two dots, thin line, thick line). A double or final bar line
+     without dots is not a repeat. Look at the bar line at the end of every system and of the song.
+   - ending: the numbers under a bracket above the staff ("1.", "2.", "1.2."), as "1", "2" or "1,2", for every measure
+     the bracket covers; otherwise "".
+   - sign: "fine", "dc" (D.C., Da Capo), "ds" (D.S., Dal Segno), "segno", "coda" (the coda begins here) or "toCoda"
+     (jump to the coda after this measure); otherwise "".
+   - If a repeat sign stands inside a measure, end the measure there and start a new one; both are then shorter.
+   Never guess a repeat that is not printed.
+6. Songs often repeat a motif a step lower or higher (sequences). If one copy is clearer, use it to read the others.
 
 Return only the JSON object. tempo is quarter notes per minute if printed, otherwise 0.`;
 

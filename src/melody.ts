@@ -1,3 +1,5 @@
+import { playOrder, readMarks, type BarMarks } from "./repeats";
+
 export interface MelodyNote {
   midi: number;
   /** Start in quarter notes from the beginning of the piece. */
@@ -19,8 +21,8 @@ export interface Melody {
   measureCount: number;
   /** Start of every measure in quarter notes. */
   measureStarts: number[];
-  repeats: { from: number; to: number }[];
-  endings: number[];
+  /** Repeat signs of every measure. */
+  marks: BarMarks[];
   /** End of the last measure (rests included), in quarter notes. */
   length: number;
   /** True when the score had no time signature and it was guessed from the measure lengths. */
@@ -192,7 +194,7 @@ export function parseMusicXml(xml: string): Melody {
     beatType,
     measureCount: measures.length,
     measureStarts,
-    ...repeatSections(measures),
+    marks: readMarks(measures),
     length: measureStart,
     timeGuessed: guessed !== null,
   };
@@ -274,31 +276,11 @@ export function melodyRange(notes: MelodyNote[]): { low: number; high: number } 
   return { low, high };
 }
 
-function repeatSections(measures: Element[]) {
-  const repeats: Melody["repeats"] = [];
-  let from = 0;
-  let active = 0;
-  const endings = measures.map((measure, i) => {
-    let pass = active;
-    for (const bar of children(measure, "barline")) {
-      const ending = child(bar, "ending");
-      const type = ending?.getAttribute("type");
-      if (type === "start") pass = active = Number(ending?.getAttribute("number"));
-      if (type === "stop" || type === "discontinue") active = 0;
-      const direction = child(bar, "repeat")?.getAttribute("direction");
-      if (direction === "forward") from = i;
-      if (direction === "backward") {
-        repeats.push({ from, to: i });
-        from = i + 1;
-        active = 0;
-      }
-    }
-    return pass;
-  });
-  return { repeats, endings };
+export function hasRepeats(m: Melody): boolean {
+  return playOrder(m.marks, 0, m.measureCount - 1, true).some((bar, i) => bar !== i);
 }
 
-/** Only replay complete repeat sections in the selected range. Keep a cursor index into the written score. */
+/** The selected measures in playing order. Every note keeps its index in the written score for the cursor. */
 export function timeline(m: Melody, from: number, to: number, repeats: boolean) {
   from = Math.max(0, Math.min(from, m.measureCount - 1));
   to = Math.max(from, Math.min(to, m.measureCount - 1));
@@ -306,37 +288,21 @@ export function timeline(m: Melody, from: number, to: number, repeats: boolean) 
   const bars: Pick<MelodyNote, "measure" | "start" | "duration">[] = [];
   const byMeasure = m.measureStarts.map(() => [] as number[]);
   m.notes.forEach((n, i) => byMeasure[n.measure].push(i));
+  const order = playOrder(m.marks, from, to, repeats);
+  const barEnd = (bar: number) => m.measureStarts[bar + 1] ?? m.length;
   let length = 0;
-  function append(start: number, end: number) {
-    const offset = m.measureStarts[start] ?? m.length;
-    const stop = m.measureStarts[end] ?? m.length;
-    for (let i = start; i < end; i++) {
-      const startTime = m.measureStarts[i];
-      bars.push({ measure: i, start: length + startTime - offset, duration: (m.measureStarts[i+1] ?? m.length) - startTime });
-      for (const index of byMeasure[i]) {
-        const n = m.notes[index];
-        notes.push({ ...n, index, start: length + n.start - offset, duration: Math.min(n.duration, stop - n.start) });
-      }
+  order.forEach((bar, i) => {
+    const barStart = m.measureStarts[bar];
+    bars.push({ measure: bar, start: length, duration: barEnd(bar) - barStart });
+    // A tied note may ring into the following measures, but not over a jump.
+    let last = i;
+    while (order[last + 1] === order[last] + 1) last++;
+    const stop = barEnd(order[last]);
+    for (const index of byMeasure[bar]) {
+      const n = m.notes[index];
+      notes.push({ ...n, index, start: length + n.start - barStart, duration: Math.min(n.duration, stop - n.start) });
     }
-    length += stop - offset;
-  }
-  let next = from;
-  if (repeats) {
-    for (const section of m.repeats) {
-      if (section.from < next || section.to > to) continue;
-      append(next, section.from);
-      for (const pass of [1, 2]) {
-        let start = section.from;
-        for (let i = section.from; i <= section.to; i++) {
-          if (!m.endings[i] || m.endings[i] === pass) continue;
-          append(start, i);
-          start = i + 1;
-        }
-        append(start, section.to + 1);
-      }
-      next = section.to + 1;
-    }
-  }
-  append(next, to + 1);
+    length += barEnd(bar) - barStart;
+  });
   return { notes, bars, length };
 }

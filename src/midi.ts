@@ -1,4 +1,4 @@
-import type { Melody } from "./melody";
+import { timeline, type Melody } from "./melody";
 
 const PPQ = 480;
 
@@ -17,13 +17,13 @@ function u32(n: number): number[] {
 }
 
 /** Writes the melody as a single-track Standard MIDI File (format 0). */
-export function melodyToMidi(melody: Melody, transpose = 0, tempo = melody.tempo): Uint8Array<ArrayBuffer> {
+export function melodyToMidi(melody: Melody, transpose = 0, tempo = melody.tempo, repeats = true): Uint8Array<ArrayBuffer> {
   const events: { tick: number; order: number; data: number[] }[] = [];
   const usPerQuarter = Math.round(60_000_000 / tempo);
   events.push({ tick: 0, order: 0, data: [0xff, 0x51, 0x03, (usPerQuarter >> 16) & 0xff, (usPerQuarter >> 8) & 0xff, usPerQuarter & 0xff] });
   const denomPow = Math.round(Math.log2(melody.beatType));
   events.push({ tick: 0, order: 0, data: [0xff, 0x58, 0x04, melody.beatsPerMeasure, denomPow, 24, 8] });
-  for (const n of melody.notes) {
+  for (const n of timeline(melody, 0, melody.measureCount - 1, repeats).notes) {
     const key = Math.min(127, Math.max(0, n.midi + transpose));
     const on = Math.round(n.start * PPQ);
     const off = Math.max(on + 1, Math.round((n.start + n.duration) * PPQ));

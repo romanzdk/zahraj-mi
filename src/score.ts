@@ -2,7 +2,7 @@ import type { OpenSheetMusicDisplay } from "opensheetmusicdisplay";
 
 export class ScoreView {
   private osmd: OpenSheetMusicDisplay | null = null;
-  private lastQuarter = 0;
+  private last = { measure: 0, offset: 0 };
   private cursorVisible = false;
 
   constructor(private readonly container: HTMLElement) {}
@@ -29,35 +29,38 @@ export class ScoreView {
         drawingParameters: "compacttight",
         followCursor: true,
       });
+      // The player decides what is played next; the cursor only looks up a written place.
+      this.osmd.EngravingRules.CursorIgnoreRepetitions = true;
     }
     this.hideCursor();
     await this.osmd.load(musicXml);
-    // OSMD prints "Untitled Score" when the recognizer found no title.
     this.osmd.render();
   }
 
-  /** Moves the highlight to the note that starts at the given position (in quarter notes). */
-  moveTo(quarter: number): void {
+  /** Moves the highlight to the note `offset` quarter notes into the written measure. */
+  moveTo(measure: number, offset: number): void {
     const cursor = this.osmd?.cursor;
     if (!cursor) return;
+    const { last } = this;
     try {
-      if (!this.cursorVisible || quarter < this.lastQuarter) {
+      if (!this.cursorVisible || measure < last.measure || (measure === last.measure && offset < last.offset)) {
         cursor.reset();
         cursor.show();
         this.cursorVisible = true;
       }
-      while (!cursor.Iterator.EndReached && cursor.Iterator.currentTimeStamp.RealValue * 4 < quarter - 1e-6) {
+      const { Iterator: at } = cursor;
+      while (!at.EndReached && (at.CurrentMeasureIndex < measure ||
+        (at.CurrentMeasureIndex === measure && at.CurrentRelativeInMeasureTimestamp.RealValue * 4 < offset - 1e-6))) {
         cursor.next();
       }
     } catch {
       // A score OSMD cannot walk should not stop the music.
     }
-    this.lastQuarter = quarter;
+    this.last = { measure, offset };
   }
 
   hideCursor(): void {
     this.osmd?.cursor?.hide();
     this.cursorVisible = false;
-    this.lastQuarter = 0;
   }
 }

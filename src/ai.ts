@@ -1,4 +1,5 @@
 // Note reading by an AI model behind our Worker (see worker/).
+import { bracket } from "./repeats";
 import { cropBoxes, cropScale, type Box } from "./crops";
 
 export interface AiNote {
@@ -7,13 +8,23 @@ export interface AiNote {
   lyric: string;
 }
 
+/** Repeat signs are missing in answers of an older Worker. */
+export interface AiMeasure {
+  notes: AiNote[];
+  repeatStart?: boolean;
+  repeatEnd?: boolean;
+  /** "1", "2" or "1,2" under an ending bracket. */
+  ending?: string;
+  sign?: "" | "segno" | "coda" | "toCoda" | "fine" | "dc" | "ds";
+}
+
 export interface AiMelody {
   title: string;
   keyFifths: number;
   beats: number;
   beatType: number;
   tempo: number;
-  measures: { notes: AiNote[] }[];
+  measures: AiMeasure[];
 }
 
 export interface AiAccess {
@@ -224,9 +235,29 @@ function pitchXml(pitch: string): string {
   return `<pitch><step>${m[1]}</step>${alter ? `<alter>${alter}</alter>` : ""}<octave>${m[3]}</octave></pitch>`;
 }
 
+function direction(content: string, sound: string): string {
+  return `<direction placement="above"><direction-type>${content}</direction-type><sound ${sound}/></direction>`;
+}
+
+/** Signs before the notes and after them. */
+function signXml(sign: AiMeasure["sign"], measures: AiMeasure[]): [string, string] {
+  const has = (s: string) => measures.some((m) => m.sign === s);
+  const until = has("toCoda") && has("coda") ? " al Coda" : has("fine") ? " al Fine" : "";
+  switch (sign) {
+    case "segno": return [direction("<segno/>", 'segno="segno"'), ""];
+    case "coda": return [direction("<coda/>", 'coda="coda"'), ""];
+    case "toCoda": return ["", direction("<words>To Coda</words>", 'tocoda="coda"')];
+    case "fine": return ["", direction("<words>Fine</words>", 'fine="yes"')];
+    case "dc": return ["", direction(`<words>D.C.${until}</words>`, 'dacapo="yes"')];
+    case "ds": return ["", direction(`<words>D.S.${until}</words>`, 'dalsegno="segno"')];
+    default: return ["", ""];
+  }
+}
+
 /** Turns the model's melody into MusicXML, so the score view and player treat it like any other score. */
 export function aiMelodyToMusicXml(m: AiMelody): string {
   let continuing = false;
+  const bars = m.measures.map(({ ending, repeatEnd }) => ({ endings: ending ?? "", end: !!repeatEnd }));
   const measures = m.measures.map((measure, i) => {
     const notes = measure.notes.map((n) => {
       const duration = Math.max(1, Math.round(n.duration * DIVISIONS));
@@ -250,7 +281,18 @@ export function aiMelodyToMusicXml(m: AiMelody): string {
           `<time><beats>${m.beats}</beats><beat-type>${m.beatType}</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>` +
           (m.tempo > 0 ? `<sound tempo="${m.tempo}"/>` : "")
         : "";
-    return `<measure number="${i + 1}">${attrs}${notes.join("")}</measure>`;
+    const { opens, closes } = bracket(bars, i);
+    const ending = (type: string) => `<ending number="${escapeXml(bars[i].endings)}" type="${type}"/>`;
+    const left = opens || measure.repeatStart
+      ? `<barline location="left">${measure.repeatStart ? "<bar-style>heavy-light</bar-style>" : ""}${opens ? ending("start") : ""}` +
+        `${measure.repeatStart ? '<repeat direction="forward"/>' : ""}</barline>`
+      : "";
+    const right = closes || measure.repeatEnd
+      ? `<barline location="right">${measure.repeatEnd ? "<bar-style>light-heavy</bar-style>" : ""}${closes ? ending("stop") : ""}` +
+        `${measure.repeatEnd ? '<repeat direction="backward"/>' : ""}</barline>`
+      : "";
+    const [before, after] = signXml(measure.sign, m.measures);
+    return `<measure number="${i + 1}">${left}${attrs}${before}${notes.join("")}${after}${right}</measure>`;
   });
   return `<?xml version="1.0" encoding="UTF-8"?>
 <score-partwise version="4.0">${m.title ? `<work><work-title>${escapeXml(m.title)}</work-title></work>` : ""}

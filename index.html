@@ -307,6 +307,12 @@
               <button class="btn" id="insert-note" data-i18n="edit.insert"></button>
               <button class="btn" id="remove-note" data-i18n="edit.remove"></button>
             </div>
+            <p class="muted" id="repeat-label"></p>
+            <div class="actions" role="group" aria-labelledby="repeat-label">
+              <label class="check"><input id="repeat-start" type="checkbox" /> <span data-i18n="edit.repeatStart"></span></label>
+              <label class="check"><input id="repeat-end" type="checkbox" /> <span data-i18n="edit.repeatEnd"></span></label>
+              <label><span data-i18n="edit.ending"></span> <select id="ending"></select></label>
+            </div>
           </div>
           <div class="actions downloads">
             <button type="button" class="btn" id="download-midi" data-i18n="download.midi"></button>

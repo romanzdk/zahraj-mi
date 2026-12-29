@@ -295,13 +295,12 @@ test("privacy page loads without CSP violations", async ({ page }) => {
   await expect(page.locator("h1").first()).toHaveText("Ochrana osobních údajů");
 });
 
-test("edits a song, undoes an insertion and saves the meter and repeat setting", async ({ page }) => {
+test("edits a song, undoes an insertion and saves the meter", async ({ page }) => {
   await page.goto("./");
   await setLanguage(page, "en");
   await page.locator("#xml-input").setInputFiles("public/demo/oda-na-radost.musicxml");
   await page.locator("#score svg").first().waitFor();
   await openMoreSettings(page);
-  await page.locator("#repeats").uncheck();
   await page.locator("#edit-toggle").click();
   await page.locator('[data-shift="1"]').click();
   await page.locator("#meter").selectOption("3/4");
@@ -313,7 +312,6 @@ test("edits a song, undoes an insertion and saves the meter and repeat setting",
   await page.locator(".song-open").click();
   await page.locator("#score svg").first().waitFor();
   expect(await pitches(page)).toEqual([72, ...EXPECTED.slice(1)]);
-  await expect(page.locator("#repeats")).not.toBeChecked();
   await openMoreSettings(page);
   await page.locator("#edit-toggle").click();
   await expect(page.locator("#meter")).toHaveValue("3/4");
