@@ -19,3 +19,15 @@ export async function record(db: D1Database, day: string, who: Who, outcome: str
     console.log(JSON.stringify({ stats: String(err) }));
   }
 }
+
+export async function recordActivity(db: D1Database, day: string, actor: string | Promise<string>, who: Who): Promise<void> {
+  try {
+    const id = await actor;
+    await db.prepare(`INSERT INTO user_activity (actor, who, day, songs) VALUES (?, ?, ?, 1)
+      ON CONFLICT (actor, day) DO UPDATE SET songs = songs + 1`)
+      .bind(id, who, day)
+      .run();
+  } catch (err) {
+    console.log(JSON.stringify({ stats: String(err) }));
+  }
+}

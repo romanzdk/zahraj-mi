@@ -5,7 +5,7 @@ import { auth, currentUser, type AccountEnv } from "./auth.ts";
 import { NoNotesError } from "./melody.ts";
 import { network } from "./network.ts";
 import { BudgetError, recognizeWithModel, TooLongError, type Spent } from "./openrouter.ts";
-import { record, type Who } from "./stats.ts";
+import { record, recordActivity, type Who } from "./stats.ts";
 
 export interface Env extends AccountEnv {
   OPENROUTER_API_KEY: string;
@@ -178,6 +178,11 @@ const accountCounter = (env: Env, id: string): Counter => ({
   status: 402,
 });
 
+async function hashedActor(prefix: "v:" | "i:", value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return prefix + [...new Uint8Array(digest, 0, 16)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
 async function ipCounter(env: Env, request: Request): Promise<Counter> {
   const text = new TextEncoder();
   const secret = await crypto.subtle.importKey("raw", text.encode(env.TURNSTILE_SECRET_KEY || env.OPENROUTER_API_KEY), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -319,7 +324,13 @@ export default {
       if (!images) return json({ error: "bad_image" }, 400);
       const who: Who = code ? "invite" : user ? "account" : "visitor";
       const count = (outcome: string, cost?: number) => {
-        if (env.DB) waitUntil(record(env.DB, today(), who, outcome, cost));
+        if (!env.DB) return;
+        const day = today();
+        waitUntil(record(env.DB, day, who, outcome, cost));
+        if (outcome === "read") {
+          const actor = user ? "a:" + user.id : code ? hashedActor("i:", code) : hashedActor("v:", visitor!);
+          waitUntil(recordActivity(env.DB, day, actor, who));
+        }
       };
       const caps = [...(code ? [] : [await ipCounter(env, request)]), ...totalCounters(env)];
       let full = await takeAll(env, [person, ...caps]);

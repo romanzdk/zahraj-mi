@@ -322,6 +322,56 @@ describe("reading without an invite", () => {
       expect(res.headers.get("Access-Control-Allow-Origin")).toBe(SITE);
     });
 
+    it("counts successful reads by account or hashed visitor and invite", async () => {
+      const e = signedIn();
+      waiting.length = 0;
+      stubServices();
+      expect((await readAs(e)).status).toBe(200);
+      expect((await read(e)).status).toBe(200);
+      expect((await read(e)).status).toBe(200);
+      const invited = req("/api/recognize", {
+        method: "POST", headers: { ...headers, Authorization: "Bearer abc123" },
+        body: JSON.stringify({ image: "data:image/jpeg;base64,AAAA" }),
+      });
+      expect((await worker.fetch(invited, e)).status).toBe(200);
+      stubServices(() => answer(hidden));
+      expect(await (await readAs(e)).json()).toMatchObject({ retake: true });
+      stubServices(() => Response.json({ choices: [] }));
+      expect((await read(e)).status).toBe(502);
+      await Promise.all(waiting);
+      const hash = (value: string) => createHash("sha256").update(value).digest("hex").slice(0, 32);
+      expect((await e.DB!.prepare("SELECT actor, who, songs FROM user_activity ORDER BY actor").all()).results).toEqual([
+        { actor: "a:u", who: "account", songs: 1 },
+        { actor: "i:" + hash("abc123"), who: "invite", songs: 1 },
+        { actor: "v:" + hash(ANNA), who: "visitor", songs: 2 },
+      ]);
+    });
+
+    it("summarizes per-user totals and distinct UTC days, including the window boundaries", async () => {
+      stubServices();
+      const e = signedIn({ ADMIN_EMAIL: "a@example.org" });
+      const users = async () => {
+        const res = await worker.fetch(req("/api/admin", { headers }), e);
+        return (await res.json() as { users: unknown }).users;
+      };
+      expect(await users()).toMatchObject({ active: 0, avgSongs: 0, medianSongs: 0 });
+      const add = (actor: string, who: string, ago: number, songs: number) =>
+        e.DB!.prepare("INSERT INTO user_activity VALUES (?, ?, ?, ?)")
+          .bind(actor, who, new Date(Date.now() - ago * 86400000).toISOString().slice(0, 10), songs).run();
+      await add("a:u", "account", 0, 6);
+      await add("a:u", "account", 1, 2);
+      await add("v:x", "visitor", 6, 2);
+      await add("v:y", "visitor", 7, 1);
+      await add("i:z", "invite", 30, 3);
+      await add("v:unused", "visitor", 0, 0);
+      expect(await users()).toEqual({
+        active: 4, byWho: { account: 1, visitor: 2, invite: 1 }, active7d: 2, active30d: 3,
+        returning: 1, avgSongs: 3.5, medianSongs: 2.5, buckets: { one: 1, twoToThree: 2, fourPlus: 1 },
+      });
+      await add("i:w", "invite", 29, 4);
+      expect(await users()).toMatchObject({ active30d: 4, medianSongs: 3 });
+    });
+
     it("shows the overview only to the owner, from the site", async () => {
       stubServices();
       const e = signedIn({ ADMIN_EMAIL: "Jana@example.org" });

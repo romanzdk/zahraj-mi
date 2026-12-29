@@ -5,6 +5,16 @@ interface Overview {
   limits: { id: string; used: number; limit: number }[];
   openrouter: { month: number; limit: number | null; remaining: number | null } | null;
   readings: { day: string; who: string; outcome: string; count: number; cost: number }[];
+  users: {
+    active: number;
+    byWho: { account: number; visitor: number; invite: number };
+    active7d: number;
+    active30d: number;
+    returning: number;
+    avgSongs: number;
+    medianSongs: number;
+    buckets: { one: number; twoToThree: number; fourPlus: number };
+  };
   accounts: { total: number; week: number; songs: number; latest: { email: string; created: number; songs: number }[] };
   invites: { name: string; used: number; limit: number }[];
 }
@@ -85,6 +95,20 @@ function show(o: Overview): void {
       }),
       "Zatím nikdo nic nečetl.",
     ),
+  );
+
+  const u = o.users;
+  get("users").replaceChildren(
+    table(["Aktivita", "Hodnota"], u.active ? [
+      ["Aktivní uživatelé celkem", u.active],
+      ["Účty / bez účtu / pozvánky", `${u.byWho.account} / ${u.byWho.visitor} / ${u.byWho.invite}`],
+      ["Aktivní za 7 / 30 dní", `${u.active7d} / ${u.active30d}`],
+      ["Vracející se uživatelé", `${u.returning} (${Math.round(100 * u.returning / u.active)} %)`],
+      ["Písniček na uživatele (průměr / medián)", `${amount(u.avgSongs)} / ${amount(u.medianSongs)}`],
+      ["1 písnička", u.buckets.one],
+      ["2–3 písničky", u.buckets.twoToThree],
+      ["4 a více písniček", u.buckets.fourPlus],
+    ] : [], "Zatím žádný aktivní uživatel."),
   );
 
   get("accounts-sum").textContent = `Celkem ${o.accounts.total}, za posledních 7 dní ${o.accounts.week}. Tady jsou nejnovější:`;
