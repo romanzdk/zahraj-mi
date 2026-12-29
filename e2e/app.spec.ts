@@ -542,8 +542,15 @@ test("upload is primary on desktop and camera on small screens", async ({ page }
   await expect(page.locator("#play-button")).toBeInViewport();
   for (const width of [320, 390, 720]) {
     await page.setViewportSize({ width, height: 640 });
-    const score = (await page.locator("#score").boundingBox())!;
-    expect((await page.locator("#tempo").boundingBox())!.y).toBeGreaterThan(score.y + score.height);
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const score = document.getElementById("score")!.getBoundingClientRect();
+          const tempo = document.getElementById("tempo")!.getBoundingClientRect();
+          return tempo.top - score.bottom;
+        }),
+      )
+      .toBeGreaterThan(0);
   }
 });
 
