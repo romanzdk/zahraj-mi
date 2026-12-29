@@ -91,10 +91,17 @@ test("stop stays on screen while the score scrolls with the music", async ({ pag
   await page.goto("./");
   await page.locator("#demo-button").click();
   await page.locator("#score svg").first().waitFor();
+  const nearBottom = async () => {
+    const box = (await page.locator("#play-button").boundingBox())!;
+    expect(box.y).toBeGreaterThan(844 - 100);
+    expect(box.y + box.height).toBeLessThanOrEqual(844);
+  };
+  await nearBottom();
   await page.locator("#tempo").fill("220");
   await page.locator("#play-button").click();
   await page.waitForFunction(() => scrollY > 300);
   await expect(page.locator("#play-button")).toBeInViewport();
+  await nearBottom();
   await page.locator("#play-button").click();
   await expect(page.locator("#play-button")).not.toHaveClass(/playing/);
 });

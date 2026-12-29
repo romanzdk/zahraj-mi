@@ -504,6 +504,37 @@ select:focus-visible {
   border-radius: 12px;
 }
 
+@media (max-width: 600px) {
+  html {
+    scroll-padding-bottom: 84px;
+  }
+
+  #player-card {
+    display: flex;
+    flex-direction: column;
+  }
+
+  #player-card > * {
+    min-width: 0;
+  }
+
+  /* Sticks to the bottom edge only when it comes last, within reach of the thumb. */
+  .transport {
+    order: 1;
+    top: auto;
+    bottom: 8px;
+    margin: 12px -8px 0;
+    border: 1px solid var(--border);
+    box-shadow: 0 2px 14px rgb(0 0 0 / 18%);
+  }
+
+  .transport .primary {
+    flex: 1 1 120px;
+    min-width: 0;
+    padding-inline: 10px;
+  }
+}
+
 .btn.playing {
   background: var(--text);
   border-color: var(--text);
