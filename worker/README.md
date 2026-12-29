@@ -118,8 +118,22 @@ Similarity = share of melody pitches matching a hand transcription (edit distanc
 ## Measuring a model
 
 ```bash
-OPENROUTER_API_KEY=... EFFORT=low npm run eval -- ../path/to/photos openai/gpt-6.2-sol,anthropic/claude-sonnet-5.5
+node scripts/eval-images.mjs eval-results/images   # 14 test pictures with known notes
+OPENROUTER_API_KEY=... EFFORT=low npm run eval -- eval-results/images openai/gpt-6.2-sol,anthropic/claude-sonnet-5.5
 ```
 
-Photos can have `<name>.txt` next to them with the expected MIDI pitches; the report (`eval-results/summary.md`)
-shows similarity, cost and time per photo.
+The pictures are drawn from folk songs and invented tunes and then tilted, shaded, blurred, shrunk or partly covered.
+`<name>.json` next to a picture holds the right notes and the hidden measures. Real photos can have `<name>.txt` with the
+expected MIDI pitches instead. The report is `eval-results/summary.md`; `RESCORE=1` recounts saved answers for free.
+
+One run of GPT 6.2 Sol, low effort, 2026-12-29, before and after the prompt learned to admit what it cannot read:
+
+| 14 drawn pictures | Before | After |
+|---|---|---|
+| Readings that ended with an error | 2 | 0 |
+| Pitches right | 98 % (of 12 read) | 100 % |
+| Wrong or hidden measures marked as a guess | 3 of 10 | 9 of 9 |
+| Right measures marked for nothing | 0 | 12 (all of the very blurry picture) |
+| Cost | $0.25 | $0.30 |
+
+On 6 real photos both prompts matched all 4 hand transcriptions, and the new one marked no measure.

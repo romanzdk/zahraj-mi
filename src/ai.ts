@@ -1,5 +1,6 @@
 // Note reading by an AI model behind our Worker (see worker/).
 import { bracket } from "./repeats";
+import { GUESS_COLOR } from "./melody";
 import { cropBoxes, cropScale, type Box } from "./crops";
 
 export interface AiNote {
@@ -16,6 +17,8 @@ export interface AiMeasure {
   /** "1", "2" or "1,2" under an ending bracket. */
   ending?: string;
   sign?: "" | "segno" | "coda" | "toCoda" | "fine" | "dc" | "ds";
+  /** Part of the measure is a guess. */
+  uncertain?: boolean;
 }
 
 export interface AiMelody {
@@ -193,7 +196,7 @@ export async function recognizeWithAi(
   image: Blob,
   code: string | null,
   robotCheck: () => Promise<string>,
-): Promise<{ melody: AiMelody; remaining: number }> {
+): Promise<{ melody: AiMelody; remaining: number; retake?: boolean }> {
   const images = await pageAndCrops(image);
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (!code) {
@@ -203,7 +206,7 @@ export async function recognizeWithAi(
       throw new AiError(navigator.onLine ? "robot_check" : "offline", String(err));
     }
   }
-  const result = await call<{ melody: AiMelody; remaining: number }>(
+  const result = await call<{ melody: AiMelody; remaining: number; retake?: boolean }>(
     "/api/recognize",
     { ...identity(code, true), ...headers },
     { method: "POST", body: JSON.stringify(images) },
@@ -259,11 +262,12 @@ export function aiMelodyToMusicXml(m: AiMelody): string {
   let continuing = false;
   const bars = m.measures.map(({ ending, repeatEnd }) => ({ endings: ending ?? "", end: !!repeatEnd }));
   const measures = m.measures.map((measure, i) => {
+    const open = measure.uncertain ? `<note color="${GUESS_COLOR}">` : "<note>";
     const notes = measure.notes.map((n) => {
       const duration = Math.max(1, Math.round(n.duration * DIVISIONS));
       const type = TYPES.find(([q]) => Math.abs(q - n.duration) < 1e-6);
       const typeXml = type ? `<type>${type[1]}</type>${type[2] ? "<dot/>" : ""}` : "";
-      if (n.pitch === "rest") return `<note><rest/><duration>${duration}</duration><voice>1</voice>${typeXml}</note>`;
+      if (n.pitch === "rest") return `${open}<rest/><duration>${duration}</duration><voice>1</voice>${typeXml}</note>`;
       let lyricXml = "";
       const text = n.lyric.trim();
       if (text) {
@@ -273,7 +277,7 @@ export function aiMelodyToMusicXml(m: AiMelody): string {
         continuing = cont;
         lyricXml = `<lyric number="1"><syllabic>${syllabic}</syllabic><text>${escapeXml(clean)}</text></lyric>`;
       }
-      return `<note>${pitchXml(n.pitch)}<duration>${duration}</duration><voice>1</voice>${typeXml}${lyricXml}</note>`;
+      return `${open}${pitchXml(n.pitch)}<duration>${duration}</duration><voice>1</voice>${typeXml}${lyricXml}</note>`;
     });
     const attrs =
       i === 0
@@ -298,6 +302,18 @@ export function aiMelodyToMusicXml(m: AiMelody): string {
 <score-partwise version="4.0">${m.title ? `<work><work-title>${escapeXml(m.title)}</work-title></work>` : ""}
 <part-list><score-part id="P1"><part-name print-object="no">Melodie</part-name></score-part></part-list>
 <part id="P1">${measures.join("\n")}</part></score-partwise>`;
+}
+
+/** Numbers of the guessed measures, "3, 5–7". */
+export function guessedMeasures(measures: AiMeasure[]): string {
+  const ranges: [number, number][] = [];
+  measures.forEach((m, i) => {
+    if (!m.uncertain) return;
+    const last = ranges.at(-1);
+    if (last?.[1] === i) last[1] = i + 1;
+    else ranges.push([i + 1, i + 1]);
+  });
+  return ranges.map(([from, to]) => (from === to ? `${from}` : `${from}–${to}`)).join(", ");
 }
 
 export function mergeAiMelodies(pages: AiMelody[]): AiMelody {

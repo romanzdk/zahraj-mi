@@ -15,7 +15,7 @@ vi.mock("cloudflare:workers", () => ({
 
 const { default: worker, DailyUsage, bearer, corsHeaders, readImages } = await import("./index.ts");
 type Env = import("./index.ts").Env;
-const { validateMelody } = await import("./melody.ts");
+const { validateMelody, wrongLengths } = await import("./melody.ts");
 
 /** Like the real binding: one object per name, every call crosses an async boundary. */
 function usageNamespace(): Env["USAGE"] {
@@ -39,6 +39,7 @@ function usageNamespace(): Env["USAGE"] {
         remaining: async (l: number, p: string) => o.remaining(l, p),
         take: async (l: number, p: string, d: number) => o.take(l, p, d),
         giveBack: async (p: string) => o.giveBack(p),
+        retake: async (p: string, bad: boolean) => o.retake(p, bad),
       };
     },
   } as unknown as Env["USAGE"];
@@ -249,6 +250,25 @@ describe("reading without an invite", () => {
     expect(await read(e, { id: visitor(1) })).toMatchObject({ status: 200, body: { remaining: 2 } });
   });
 
+  const hidden = { ...melody, measures: [melody.measures[0], { ...melody.measures[0], uncertain: true }] };
+
+  it("gives a badly readable photo back, but never two in a row", async () => {
+    let photo: unknown = hidden;
+    stubServices(() => answer(photo));
+    const e = env();
+    expect(await read(e)).toMatchObject({ body: { remaining: 3, retake: true } });
+    expect(await read(e)).toMatchObject({ body: { remaining: 2, retake: false } });
+    expect(await read(e)).toMatchObject({ body: { remaining: 2, retake: true } });
+    photo = melody;
+    expect(await read(e)).toMatchObject({ body: { remaining: 1, retake: false } });
+    expect(await me(e, ANNA)).toMatchObject({ remaining: 1 });
+  });
+
+  it("counts a photo with only a small part hidden", async () => {
+    stubServices(() => answer({ ...melody, measures: [...Array(3).fill(melody.measures[0]), hidden.measures[1]] }));
+    expect(await read(env())).toMatchObject({ body: { remaining: 2, retake: false } });
+  });
+
   it("lets only three of many parallel requests through", async () => {
     stubServices(async () => {
       await new Promise((r) => setTimeout(r, 5));
@@ -452,17 +472,46 @@ describe("validateMelody", () => {
     expect(validateMelody(good).measures).toHaveLength(1);
   });
 
-  it("rejects bad pitches, lengths and time signatures", () => {
+  it("turns a note the model could not name into a rest and marks the measure", () => {
+    const notes = [{ pitch: "unknown", duration: 1, lyric: "Za" }, { pitch: "E4", duration: 2, lyric: "" }];
+    const { measures } = validateMelody({ ...good, measures: [good.measures[0], { notes }] });
+    expect(measures.map((m) => m.uncertain)).toEqual([false, true]);
+    expect(measures[1].notes[0]).toMatchObject({ pitch: "rest", duration: 1, lyric: "" });
+  });
+
+  it("marks what the model is unsure of and measures of a wrong length", () => {
+    const bar = (duration: number, more = {}) => ({ notes: [{ pitch: "E4", duration, lyric: "" }], ...more });
+    const { measures } = validateMelody({ ...good, measures: [bar(3), bar(2), bar(3, { uncertain: true }), bar(3)] });
+    expect(measures.map((m) => m.uncertain)).toEqual([false, true, true, false]);
+  });
+
+  it("rejects songs without pitches, bad lengths and time signatures", () => {
     expect(validateMelody(good).measures[0]).toMatchObject({ repeatStart: false, repeatEnd: false, ending: "", sign: "" });
     const signs = (bar: object) => validateMelody({ ...good, measures: [{ ...good.measures[0], ...bar }] }).measures[0];
     expect(signs({ repeatStart: true, repeatEnd: true, ending: "2., 1.", sign: "dc" }))
       .toMatchObject({ repeatStart: true, repeatEnd: true, ending: "1,2", sign: "dc" });
     expect(signs({ repeatEnd: "yes", ending: null, sign: "volta" })).toMatchObject({ repeatEnd: false, ending: "", sign: "" });
-    expect(() => validateMelody({ ...good, measures: [{ notes: [{ pitch: "H4", duration: 1, lyric: "" }] }] })).toThrow(/pitch/);
+    expect(() => validateMelody({ ...good, measures: [{ notes: [{ pitch: "H4", duration: 1, lyric: "" }] }] })).toThrow(/no notes/);
     expect(() => validateMelody({ ...good, measures: [{ notes: [{ pitch: "C4", duration: 0, lyric: "" }] }] })).toThrow(/duration/);
     expect(() => validateMelody({ ...good, beatType: 3 })).toThrow(/time/);
     expect(() => validateMelody({ ...good, measures: [{ notes: [{ pitch: "rest", duration: 1, lyric: "" }] }] })).toThrow(/no notes/);
   });
+});
+
+describe("wrongLengths", () => {
+  const bars = (lengths: number[], marks: Record<number, object> = {}) =>
+    wrongLengths({
+      ...{ title: "", keyFifths: 0, beats: 3, beatType: 4, tempo: 0 },
+      measures: lengths.map((duration, i) => ({ notes: [{ pitch: "E4", duration, lyric: "" }], ...marks[i] })),
+    } as never).flatMap((wrong, i) => (wrong ? [i] : []));
+
+  it("finds short and long measures", () => expect(bars([3, 2, 3, 4, 3, 3])).toEqual([1, 3]));
+  it("allows a pickup and a short last measure, but no long ones", () => {
+    expect(bars([1, 3, 3, 2])).toEqual([]);
+    expect(bars([4, 3, 3, 4])).toEqual([0, 3]);
+  });
+  it("allows a measure split by a repeat", () => expect(bars([3, 2, 1, 3], { 1: { repeatEnd: true } })).toEqual([]));
+  it("allows a change of time", () => expect(bars([3, 3, 3, 2, 2, 2, 3])).toEqual([]));
 });
 
 describe("a visitor who leaves during the reading", () => {
