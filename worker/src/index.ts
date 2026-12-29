@@ -1,4 +1,5 @@
 import { DurableObject, waitUntil } from "cloudflare:workers";
+import { isAdmin, overview } from "./admin.ts";
 import { auth, currentUser, type AccountEnv } from "./auth.ts";
 import { activePlan, billing, paymentsOn, wallet } from "./billing.ts";
 import { NoNotesError } from "./melody.ts";
@@ -6,6 +7,7 @@ import { network } from "./network.ts";
 import { BudgetError, recognizeWithModel, TooLongError, type Spent } from "./openrouter.ts";
 import { catchUp, packBalance, reserve, tellOwner } from "./orders.ts";
 import { subscriptionMonth, tiers, type SubscriptionPlan } from "./pricing.ts";
+import { record, type Who } from "./stats.ts";
 
 export interface Env extends AccountEnv {
   OPENROUTER_API_KEY: string;
@@ -132,6 +134,8 @@ interface Counter {
   status: number;
 }
 
+/** The model may set it only later, which the type checker does not see in a closure. */
+const costOf = (spent: Spent | null) => spent?.costUsd ?? 0;
 const usage = (env: Env, c: Counter) => env.USAGE.get(env.USAGE.idFromName(c.name));
 const remaining = (env: Env, c: Counter) => usage(env, c).remaining(c.limit, c.period);
 
@@ -251,6 +255,16 @@ export default {
       }
     }
 
+    if (request.method === "GET" && path === "/api/admin") {
+      const user = trusted ? await currentUser(request, env) : null;
+      if (!isAdmin(env, user)) return json({ error: "forbidden" }, 403);
+      const used = async (c: Counter) => c.limit - (await remaining(env, c));
+      const totals = await Promise.all([...totalCounters(env, false), ...(paymentsOn(env) ? totalCounters(env, true) : [])].map(async (c) => ({ id: c.name, used: await used(c), limit: c.limit })));
+      const data = await overview(env, totals, (id) => used(accountCounter(env, id)), (c) => used(inviteCounter(env, c)));
+      cors["Cache-Control"] = "private, no-store";
+      return json(data);
+    }
+
     const invited = request.headers.has("Authorization");
     const code = bearer(request);
     const name = code ? await env.KV.get(`code:${code}`) : null;
@@ -287,6 +301,10 @@ export default {
       const free = !pack || (await remaining(env, person)) > 0;
       const settlePack = free ? null : await reserve(env.DB!, pack);
       if (!free && !settlePack) return json({ error: "free_used" }, 402);
+      const who: Who = code ? "invite" : plan || !free ? "paid" : user ? "account" : "visitor";
+      const count = (outcome: string, cost?: number) => {
+        if (env.DB) waitUntil(record(env.DB, today(), who, outcome, cost));
+      };
       // One school shares one address, so those who paid are not held back by it.
       const full = await takeAll(env, [
         ...(free ? [person] : []),
@@ -300,9 +318,9 @@ export default {
         if (total && (plan || pack)) {
           waitUntil(tellOwner(env, `${full.name}-${today()}`, "Vyčerpaný limit pro platící", `Počítadlo ${full.name} je na limitu ${full.limit}. Platící teď nemohou číst, zvyš PAID_ limit ve wrangler.toml.`));
         }
+        count(full.error);
         return json({ error: full.error }, full.status);
       }
-      const who = name ?? (user ? "account" : "visitor");
       let settled = false;
       const giveBack = async () => {
         if (settled) return;
@@ -314,11 +332,12 @@ export default {
       request.signal.addEventListener("abort", () => waitUntil(giveBack()));
       if (request.signal.aborted) {
         await giveBack();
+        count("left");
         return json({ error: "left" }, 499);
       }
       let spent: Spent | null = null;
       const log = (outcome: object) =>
-        console.log(JSON.stringify({ who, model: env.MODEL, crops: images.crops.length, cost: spent?.costUsd, tokens: spent?.outputTokens, seconds: spent?.seconds, ...outcome }));
+        console.log(JSON.stringify({ who: name ?? who, model: env.MODEL, crops: images.crops.length, cost: spent?.costUsd, tokens: spent?.outputTokens, seconds: spent?.seconds, ...outcome }));
       try {
         const result = await recognizeWithModel(
           env.OPENROUTER_API_KEY,
@@ -336,16 +355,20 @@ export default {
         const guessed = measures.filter((m) => m.uncertain).length;
         const retake = !gone && (await usage(env, person).retake(settlePack ? null : person.period, guessed >= measures.length * BAD_PHOTO));
         log({ measures: measures.length, guessed, retake });
+        count(gone ? "left" : retake ? "retake" : "read", costOf(spent));
         // The notes are read; a failed count must not take them away. The hold on the song runs out by itself.
         await settlePack?.(!retake).catch((err: unknown) => console.log(JSON.stringify({ pack: String(err) })));
         return json({ ...result, retake, remaining: await left(person) });
       } catch (err) {
         await giveBack();
         log({ error: String(err) });
-        if (err instanceof BudgetError) return json({ error: "busy" }, 503);
-        if (err instanceof NoNotesError) return json({ error: "no_notes" }, 422);
-        if (err instanceof TooLongError) return json({ error: "too_long" }, 422);
-        return json({ error: "model_failed" }, 502);
+        const [failure, status]: [string, number] =
+          err instanceof BudgetError ? ["busy", 503]
+          : err instanceof NoNotesError ? ["no_notes", 422]
+          : err instanceof TooLongError ? ["too_long", 422]
+          : ["model_failed", 502];
+        count(failure, costOf(spent));
+        return json({ error: failure }, status);
       }
     }
 

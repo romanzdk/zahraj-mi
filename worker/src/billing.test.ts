@@ -19,7 +19,7 @@ const school = { kind: "organization", name: "MŠ <Sluníčko>", address: "Dlouh
 interface MailBody { to: string; subject: string; html: string; text: string }
 
 function fixture() {
-  const { db, sql } = database(["0001_accounts.sql", "0002_billing.sql"]);
+  const { db, sql } = database(["0001_accounts.sql", "0002_stats.sql", "0003_billing.sql"]);
   sql.exec("INSERT INTO users(id,email,created_at) VALUES('u','a@example.org',1)");
   sql.prepare("INSERT INTO sessions VALUES(?,'u',?)").run(createHash("sha256").update("test:key").digest("base64url"), now() + 60);
   const env = {

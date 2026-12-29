@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Přehled provozu | Zahraj noty</title>
+  <meta name="robots" content="noindex" />
+  <link rel="stylesheet" href="/src/admin.css" />
+  <link rel="icon" href="./favicon.svg" />
+</head>
+<body><main>
+<header><a href="./">♫ Zahraj noty</a><h1>Přehled provozu</h1></header>
+<p id="status" role="status">Načítám…</p>
+<div id="overview" hidden>
+  <section><h2>Limity</h2><div id="limits"></div></section>
+  <section><h2>Čtení za 30 dní</h2><p id="sums"></p><div class="scroll" id="days"></div>
+    <p class="hint">Ukládá se od 29. 12. 2026. Den začíná podle světového času, v Česku v 1 hodinu (v létě ve 2).</p></section>
+  <section><h2>Účty</h2><p id="accounts-sum"></p><div class="scroll" id="accounts"></div></section>
+  <section><h2>Pozvánky</h2><div class="scroll" id="invites"></div></section>
+</div>
+</main><script type="module" src="/src/admin.ts"></script></body>
+</html>

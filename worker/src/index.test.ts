@@ -67,6 +67,7 @@ function env(codes: Record<string, string> = { "abc123": "Jana" }, limit = "2", 
     KV: {
       get: async (k: string) => store.get(k) ?? null,
       put: async (k: string, v: string) => void store.set(k, v),
+      list: async () => ({ keys: [...store.keys()].map((name) => ({ name })) }),
     } as unknown as KVNamespace,
     USAGE: usageNamespace(),
     ...over,
@@ -225,7 +226,7 @@ describe("reading without an invite", () => {
     });
 
     it("reads from a pack after the free songs, charging only what was read, and lets a school share its limit", async () => {
-      const { db, sql } = database(["0001_accounts.sql", "0002_billing.sql"]);
+      const { db, sql } = database(["0001_accounts.sql", "0002_stats.sql", "0003_billing.sql"]);
       sql.exec("INSERT INTO users (id, email, created_at) VALUES ('u', 'a@example.org', 1)");
       sql.prepare("INSERT INTO sessions VALUES (?, 'u', 9999999999)").run(createHash("sha256").update("t:secret").digest("base64url"));
       const order = (id: string, plan: string, songs: number, sub: string | null) =>
@@ -256,12 +257,20 @@ describe("reading without an invite", () => {
       const over = await readAs(e);
       expect([over.status, await over.json()]).toEqual([429, { error: "plan_limit" }]);
       expect(credits()).toBe(5);
+      await Promise.all(waiting);
+      expect(sql.prepare("SELECT who, outcome, count FROM readings ORDER BY who, outcome").all()).toMatchObject([
+        { who: "account", outcome: "read", count: 1 },
+        { who: "paid", outcome: "model_failed", count: 1 },
+        { who: "paid", outcome: "read", count: 61 },
+        { who: "paid", outcome: "retake", count: 1 },
+      ]);
+      waiting.length = 0;
 
       sql.exec("UPDATE users SET plan = 'free'");
       const busy = await readAs({ ...e, PAID_DAILY_LIMIT: "1" });
       expect([busy.status, await busy.json()]).toEqual([503, { error: "busy" }]);
       expect(credits()).toBe(5);
-      expect(waiting.splice(0)).toHaveLength(1);
+      expect(waiting.splice(0)).toHaveLength(2);
     });
 
     it("lets Stripe in without an origin, but nobody else", async () => {
@@ -281,6 +290,33 @@ describe("reading without an invite", () => {
       expect(res.status).toBe(200);
       expect(res.headers.get("Cache-Control")).toBe("private, no-store");
       expect(res.headers.get("Access-Control-Allow-Origin")).toBe(SITE);
+    });
+
+    it("shows the overview only to the owner, from the site", async () => {
+      stubServices();
+      const e = signedIn({ ADMIN_EMAIL: "Jana@example.org" });
+      const ask = (over: Record<string, string> = {}) => worker.fetch(req("/api/admin", { headers: { ...headers, ...over } }), e);
+      expect((await ask()).status).toBe(403);
+      e.ADMIN_EMAIL = undefined;
+      expect((await ask()).status).toBe(403);
+      e.ADMIN_EMAIL = "A@example.org";
+      expect((await ask({ Cookie: "" })).status).toBe(403);
+      expect((await ask({ Origin: "https://romanzdk.github.io" })).status).toBe(403);
+      expect(await (await worker.fetch(req("/api/auth/me", { headers }), e)).json()).toMatchObject({ admin: true });
+
+      waiting.length = 0;
+      expect((await readAs(e)).status).toBe(200);
+      await Promise.all(waiting);
+      const res = await ask();
+      expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+      const day = new Date().toISOString().slice(0, 10);
+      expect(await res.json()).toMatchObject({
+        limits: [{ id: "all:day", used: 1, limit: 30 }, { id: "all:month", used: 1, limit: 125 }, { id: "mail", used: 0, limit: 40 }],
+        readings: [{ day, who: "account", outcome: "read", count: 1 }],
+        accounts: { total: 1, latest: [{ email: "a@example.org", songs: 1 }] },
+        invites: [{ name: "Jana", used: 0, limit: 2 }],
+      });
+      waiting.length = 0;
     });
   });
 
@@ -566,6 +602,7 @@ describe("a visitor who leaves during the reading", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("gets the song back once, the money cap keeps it", async () => {
+    waiting.length = 0;
     const leave = new AbortController();
     vi.stubGlobal("fetch", async (url: string) => {
       if (url.includes("siteverify")) return Response.json({ success: true });

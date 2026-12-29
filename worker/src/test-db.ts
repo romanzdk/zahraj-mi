@@ -1,7 +1,7 @@
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { readFileSync } from "node:fs";
 
-export function database(migrations = ["0001_accounts.sql"]) {
+export function database(migrations = ["0001_accounts.sql", "0002_stats.sql"]) {
   const sql = new DatabaseSync(":memory:");
   for (const file of migrations) sql.exec(readFileSync(`migrations/${file}`, "utf8"));
   const db = {

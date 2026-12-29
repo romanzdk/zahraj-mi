@@ -2,7 +2,7 @@
 
 Platby jsou vypnuté (`PAYMENTS_ENABLED = "false"`). Účty, e-maily i databáze už běží, tady jde jen o prodej. Nejdřív všechno vyzkoušej s testovacím Stripe a oddělenou testovací databází. Do Gitu ani do proměnných Vite nedávej tajné hodnoty.
 
-1. V adresáři `worker` spusť `npx wrangler d1 migrations apply zahraj-ucty --remote`. Přidá sloupce k účtům a tabulky objednávek, odstoupení a rezervací (`0002_billing.sql`). Dokud jsou platby vypnuté, Worker je nečte, takže na pořadí nasazení nezáleží.
+1. V adresáři `worker` spusť `npx wrangler d1 migrations apply zahraj-ucty --remote`. Přidá sloupce k účtům a tabulky objednávek, odstoupení a rezervací (`0003_billing.sql`). Dokud jsou platby vypnuté, Worker je nečte, takže na pořadí nasazení nezáleží.
 2. Ve Stripe vytvoř tři ceny v CZK podle [společné konfigurace](../worker/src/pricing.ts). Balíček je jednorázový, Učitelka měsíční a Celá MŠ roční. Při změně cen aktualizuj i ID ve Stripe. V portálu povol zrušení na konci období, změnu karty a doklady. Zapni odesílání účtenek a omezení na jedno předplatné na zákazníka. Vyplň údaje prodávajícího (jméno, sídlo, IČO, kontakt); patička faktury s IČO a údaje školky se posílají z aplikace.
 3. Přidej [podepsaný webhook](https://docs.stripe.com/webhooks/signature) na `https://api.zahrajnoty.cz/api/billing/webhook`, verze [2025-03-31.basil](https://docs.stripe.com/changelog/basil/2025-03-31/deprecate-subscription-current-period-start-and-end). Vyber `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed` a `charge.refunded`.
 4. V `worker` nastav postupně:

@@ -1,3 +1,4 @@
+import { isAdmin } from "./admin.ts";
 import { magicLink, send, welcome, type Lang } from "./email-templates.ts";
 import { network } from "./network.ts";
 
@@ -12,13 +13,15 @@ export interface AccountEnv {
   APP_ORIGIN: string;
   ACCOUNT_LIMIT: string;
   MAIL_DAILY_LIMIT: string;
-  /** "true" sells; it needs migration 0002 and the STRIPE_ values. */
+  /** "true" sells; it needs migration 0003 and the STRIPE_ values. */
   PAYMENTS_ENABLED?: string;
   STRIPE_SECRET_KEY?: string;
   STRIPE_WEBHOOK_SECRET?: string;
   STRIPE_PRICE_PACK_20?: string;
   STRIPE_PRICE_SUB_MONTHLY?: string;
   STRIPE_PRICE_SUB_SCHOOL_YEARLY?: string;
+  /** Who sees the overview; nobody without it. */
+  ADMIN_EMAIL?: string;
 }
 
 export interface User {
@@ -71,6 +74,11 @@ export async function allowed(env: AccountEnv, key: string, max: number, seconds
 
 /** The Resend account is shared with another app, whose sign-in mails must not run out because of this one. */
 const mailAllowed = (env: AccountEnv) => allowed(env, "mail", Number(env.MAIL_DAILY_LIMIT), DAY);
+
+export async function mailsToday(env: AccountEnv): Promise<number> {
+  const bucket = `${await keyed(env, "mail")}:${Math.floor(now() / DAY)}`;
+  return (await env.DB!.prepare("SELECT hits FROM auth_limits WHERE bucket = ?").bind(bucket).first<number>("hits")) ?? 0;
+}
 
 /** Signs the owner of `email` in, creating the account the first time. Null when the address belongs to another Google account. */
 async function startSession(env: AccountEnv, email: string, lang: Lang, googleSub: string | null = null): Promise<string | null> {
@@ -209,7 +217,7 @@ export async function auth(request: Request, env: AccountEnv): Promise<Response>
   switch (`${request.method} ${url.pathname}`) {
     case "GET /api/auth/me": {
       const user = await currentUser(request, env);
-      return user ? Response.json({ email: user.email }) : error("unauthorized", 401);
+      return user ? Response.json({ email: user.email, ...(isAdmin(env, user) ? { admin: true } : {}) }) : error("unauthorized", 401);
     }
     case "POST /api/auth/logout": {
       const token = readCookie(request, "session");
