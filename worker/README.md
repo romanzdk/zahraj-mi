@@ -21,6 +21,7 @@ flowchart LR
   clearing the site data gives new songs; that is why there are also the limits below.
 - **People with an account** get `ACCOUNT_LIMIT` more songs (3), counted per account.
 - **Invited people** have a code, no robot check and `DAILY_LIMIT` readings (20) a day.
+  After 10 failed checks per network (IPv4 address or IPv6 /64) in a UTC hour, all codes return 429 until the next hour.
 - **Cost control:** `IP_DAILY_LIMIT` readings (10) a day from one address without a code, and for everybody together,
   invited people included, `TOTAL_DAILY_LIMIT` (30) a day and `TOTAL_MONTHLY_LIMIT` (125) a month, about 10 USD. Counted atomically in Durable
   Objects, so parallel requests cannot slip past. **Set a monthly limit of 10 USD on the OpenRouter key too**; it is the
@@ -106,7 +107,7 @@ npm run invite -- "Jana Nováková"
 ```
 
 It prints the `wrangler kv key put` command that stores the code, the link to send
-(`https://zahrajnoty.cz/?kod=…`, the app stores the code and removes it from the address bar)
+(`https://zahrajnoty.cz/#kod=…`, the app stores the code and removes it from the address bar)
 and the command that revokes it.
 
 ## Results

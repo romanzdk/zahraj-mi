@@ -69,9 +69,13 @@ export function setupEditor(onEdit: (xml: string, preview?: number) => Melody) {
   }
 
   function select(index: number, focus = false) {
-    editor.selected = index;
+    editor.select(index);
     render();
-    if (focus) list.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
+    if (focus) focusSelected();
+  }
+
+  function focusSelected() {
+    list.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
   }
 
   function commit(preview?: number) {
@@ -88,6 +92,23 @@ export function setupEditor(onEdit: (xml: string, preview?: number) => Melody) {
     toggle.setAttribute("aria-expanded", String(!panel.hidden));
     render();
   };
+  function onArrow(event: KeyboardEvent) {
+    if (panel.hidden || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+        !(event.target instanceof HTMLButtonElement)) return;
+    switch (event.key) {
+      case "ArrowLeft": select(editor.selected - 1, true); break;
+      case "ArrowRight": select(editor.selected + 1, true); break;
+      case "ArrowUp":
+      case "ArrowDown":
+        commit(editor.shift(event.key === "ArrowUp" ? 1 : -1));
+        focusSelected();
+        break;
+      default: return;
+    }
+    event.preventDefault();
+  }
+  panel.addEventListener("keydown", onArrow);
+  toggle.addEventListener("keydown", onArrow);
   button("previous-note").onclick = () => select(editor.selected - 1);
   button("next-note").onclick = () => select(editor.selected + 1);
   button("undo").onclick = () => { editor.undo(); commit(); };

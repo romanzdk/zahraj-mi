@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { guessedMeasures, mergeAiMelodies, aiMelodyToMusicXml, type AiMelody } from "./ai";
+import { codeFromUrl, guessedMeasures, mergeAiMelodies, aiMelodyToMusicXml, type AiMelody } from "./ai";
 import { cropBoxes, cropScale } from "./crops";
 import { GUESS_COLOR, parseMusicXml } from "./melody";
 
@@ -85,4 +85,15 @@ describe("crops", () => {
 it("joins pages in order using the first page header", () => {
   const second = { ...melody, title: "", measures: [{ notes: [{pitch:"D4",duration:1,lyric:""}] }] };
   expect(mergeAiMelodies([melody,second])).toEqual({...melody, measures:[...melody.measures,...second.measures]});
+});
+
+it.each([
+  ["?lang=en#kod=abc123", ""],
+  ["?lang=en&kod=abc123#s=some-song", "#s=some-song"],
+  ["?lang=en&code=abc123", ""],
+])("consumes the invite once and preserves unrelated URL parts: %s", (suffix, hash) => {
+  history.replaceState(null, "", "/app/" + suffix);
+  expect(codeFromUrl()).toBe("abc123");
+  expect(location.pathname + location.search + location.hash).toBe("/app/?lang=en" + hash);
+  expect(codeFromUrl()).toBeNull();
 });

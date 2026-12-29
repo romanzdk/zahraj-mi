@@ -110,15 +110,18 @@ function visitorId(create: boolean): string | null {
 /** Whether this browser has read a photo without an invite before. */
 export const isKnownVisitor = (): boolean => visitorId(false) !== null;
 
-/** Takes ?kod=… (or ?code=…) from an invite link and removes it from the address bar. */
+/** Takes #kod=… (also legacy ?kod=… and ?code=…) from an invite link and removes it from the address bar. */
 export function codeFromUrl(): string | null {
   const url = new URL(location.href);
-  const code = url.searchParams.get("kod") ?? url.searchParams.get("code");
-  if (!code) return null;
+  const invite = url.hash.startsWith("#kod=");
+  const code = (invite ? new URLSearchParams(url.hash.slice(1)).get("kod") : null)
+    ?? url.searchParams.get("kod") ?? url.searchParams.get("code");
+  if (code === null) return null;
+  if (invite) url.hash = "";
   url.searchParams.delete("kod");
   url.searchParams.delete("code");
   history.replaceState(null, "", url);
-  return code.trim();
+  return code.trim() || null;
 }
 
 export class AiError extends Error {

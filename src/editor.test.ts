@@ -53,3 +53,15 @@ it("replaces an existing signature without adding a duplicate", () => {
   expect(e.xml.match(/<time>/g)).toHaveLength(1);
   expect(parseMusicXml(e.xml).beatsPerMeasure).toBe(4);
 });
+
+it("keeps selection inside the song without adding undo steps", () => {
+  const editor = new Editor(xml);
+  editor.insert();
+  editor.select(-1);
+  expect(editor.selected).toBe(0);
+  editor.select(2);
+  expect(editor.selected).toBe(1);
+  editor.undo();
+  expect(editor.notes).toHaveLength(1);
+  expect(editor.selected).toBe(0);
+});

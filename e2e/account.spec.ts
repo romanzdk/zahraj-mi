@@ -1,5 +1,6 @@
 // Signing in against a mocked Worker. Needs a build with VITE_AI_API_URL=https://ai.invalid and VITE_AUTH_ENABLED=true.
 import { expect, test, type Page } from "@playwright/test";
+import { recordEvents } from "./helpers";
 
 const cors = {
   "Access-Control-Allow-Origin": "http://localhost:4173",
@@ -99,12 +100,14 @@ test("only the owner's account links to the overview", async ({ page }) => {
 
 test("a sign-in link needs a click, then signs in and out", async ({ page }) => {
   const worker = await mockAccounts(page);
+  const events = await recordEvents(page);
   await page.goto("./#prihlaseni=abc_DEF-1");
   await expect(page.locator("#account-title")).toHaveText("Ještě jedno kliknutí");
   expect(new URL(page.url()).hash).toBe("");
   expect(posts(worker, "auth/verify")).toHaveLength(0);
   await page.locator("#account-finish").click();
   await expect(page.locator("#account-user")).toHaveText("anna@example.org");
+  expect(await events()).toEqual(["prihlaseno"]);
   await expect(page.locator("#account-admin")).toBeHidden();
   expect(posts(worker, "auth/verify")[0]).toMatchObject({ body: { token: "abc_DEF-1", lang: "cs" } });
   await expect(page.locator("#ai-remaining")).toHaveText("Z účtu ti zbývá písniček: 3.");
