@@ -212,9 +212,9 @@
           <div class="field">
             <span><span data-i18n="player.transpose"></span>: <output id="transpose-value"></output></span>
             <div class="stepper">
-              <button type="button" class="btn small" id="transpose-down" aria-label="-1">−</button>
+              <button type="button" class="btn small" id="transpose-down" data-i18n-label="player.lower">−</button>
               <button type="button" class="btn small" id="transpose-reset" data-i18n="player.original"></button>
-              <button type="button" class="btn small" id="transpose-up" aria-label="+1">+</button>
+              <button type="button" class="btn small" id="transpose-up" data-i18n-label="player.higher">+</button>
             </div>
           </div>
           <label>
@@ -273,9 +273,9 @@
             <div class="field">
               <span data-i18n="player.measures"></span>
               <div class="stepper">
-                <input id="from-measure" type="number" min="1" inputmode="numeric" />
+                <input id="from-measure" data-i18n-label="player.fromMeasure" type="number" min="1" inputmode="numeric" />
                 <span>–</span>
-                <input id="to-measure" type="number" min="1" inputmode="numeric" />
+                <input id="to-measure" data-i18n-label="player.toMeasure" type="number" min="1" inputmode="numeric" />
               </div>
             </div>
             <div class="field checks">
