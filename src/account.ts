@@ -76,12 +76,13 @@ export function setupAccount(onChange: () => void): () => void {
     status.classList.toggle("error", isError);
   }
 
-  function setUser(user: { email: string } | null): void {
+  function setUser(user: { email: string; admin?: boolean } | null): void {
     const changed = signedIn !== (user !== null);
     signedIn = user !== null;
     remember(signedIn);
     setText(open, user ? "account.open" : "account.signIn");
     get("user").textContent = user?.email ?? "";
+    get("admin").hidden = !user?.admin;
     if (changed) onChange();
   }
 
@@ -110,7 +111,7 @@ export function setupAccount(onChange: () => void): () => void {
 
   /** Asks the server who is signed in; shows it, or leaves the form as it is. */
   async function refresh(): Promise<void> {
-    const user = await call<{ email: string }>("/api/auth/me", {}).catch((err: unknown) => {
+    const user = await call<{ email: string; admin?: boolean }>("/api/auth/me", {}).catch((err: unknown) => {
       if (err instanceof AiError && err.code === "unauthorized") return null;
       throw err;
     });

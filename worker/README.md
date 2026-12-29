@@ -3,22 +3,29 @@
 This Cloudflare Worker reads the notes for the web app. It keeps the OpenRouter key, checks for robots and
 limits how much is read, because every photo costs money.
 
-```
-browser ──(photo + robot check, or invite code)──► Worker ──► OpenRouter (zero data retention) ──► melody as JSON
-                                                     │
-                                                     ├── Turnstile: is it a person?
-                                                     ├── KV: invite codes
-                                                     └── Durable Objects: counters
+```mermaid
+flowchart LR
+  browser[Browser] -->|photo and robot check, or invite code| worker[Worker]
+  worker -->|melody as JSON| browser
+  worker -->|zero data retention| model[AI model via OpenRouter]
+  worker --> turnstile[Turnstile: is it a person?]
+  worker --> kv[(KV: invite codes)]
+  worker --> counters[(Durable Objects: counters)]
+  worker --> d1[(D1 in the EU: accounts, sessions, daily sums)]
+  worker --> resend[Resend: sign-in e-mails]
+  worker --> google[Google: sign-in]
+  owner[Owner] -->|prehled.html| worker
 ```
 
 - **Everybody** gets `FREE_LIMIT` songs (3) per browser, without signing up. The browser makes up a random id, so
   clearing the site data gives new songs; that is why there are also the limits below.
+- **People with an account** get `ACCOUNT_LIMIT` more songs (3), counted per account.
 - **Invited people** have a code, no robot check and `DAILY_LIMIT` readings (20) a day.
 - **Cost control:** `IP_DAILY_LIMIT` readings (10) a day from one address without a code, and for everybody together,
   invited people included, `TOTAL_DAILY_LIMIT` (30) a day and `TOTAL_MONTHLY_LIMIT` (125) a month, about 10 USD. Counted atomically in Durable
   Objects, so parallel requests cannot slip past. **Set a monthly limit of 10 USD on the OpenRouter key too**; it is the
   hard stop. A failed reading (or one the visitor left, when Cloudflare reports it) is given back to the person,
-  but stays in the count of the address and in the total.
+  but stays in the count of the address and in the total. A photo where at least a third of the measures had to be guessed is given back too, but never two in a row.
 - **Model:** `MODEL` and `REASONING_EFFORT` in wrangler.toml, `openai/gpt-6.2-sol` with low effort: $0.03 for a small image, $0.06 measured for a 9 Mpx photo; 12–24 s.
 - **What is sent:** the whole photo plus overlapping strips of it, enlarged. The model reads small noteheads
   much better from the enlarged strips.
@@ -48,6 +55,12 @@ maker of `MODEL` in `ai.notice`, `public/privacy.html` and `PROVIDERS` in `src/i
 Then set the repository variable `AI_API_URL` (Settings → Secrets and variables → Actions → Variables)
 to the Worker URL and re-run the CI on `main`. Without it the site cannot read photos.
 
+## Overview for the owner
+
+`prehled.html` shows the limits, what the OpenRouter key has cost, readings per day, accounts and invites. It only reads.
+Only the account whose e-mail is in `ADMIN_EMAIL` sees it, and gets a link to it in the account dialog:
+`npx wrangler secret put ADMIN_EMAIL`. Daily sums are in the table `readings` (`migrations/0002_stats.sql`).
+
 ## Accounts
 
 Signing in (a link by e-mail, or Google) is optional and gives `ACCOUNT_LIMIT` more songs. The session is a cookie, so the
@@ -71,7 +84,8 @@ npx wrangler secret put GOOGLE_CLIENT_SECRET
 ## Updating
 
 CI does not deploy the Worker, and a merge to `main` publishes the site at once. When a change touches both, run
-`npm run deploy` here first and merge after that: the Worker keeps serving the older page.
+`npm run deploy` here first and merge after that: the Worker keeps serving the older page. Before deploying a change with a new
+file in `migrations/`, run `npx wrangler d1 migrations apply zahraj-ucty --remote`.
 
 ## Running locally
 

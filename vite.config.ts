@@ -36,7 +36,7 @@ function offlinePlugin(): Plugin {
     writeBundle({ dir }, bundle) {
       if (!dir) throw new Error("Missing build directory");
       const files = [
-        ...Object.keys(bundle),
+        ...Object.keys(bundle).filter(file => !file.includes("prehled")),
         "init.js", "favicon.svg", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "manifest.webmanifest",
         ...readdirSync(join(dir, "demo")).map(file => "demo/" + file),
         ...readdirSync(join(dir, "samples/piano")).filter(file => file.endsWith(".mp3")).map(file => "samples/piano/" + file),
@@ -56,6 +56,6 @@ export default defineConfig({
   plugins: [cspPlugin(), offlinePlugin()],
   base: process.env.BASE_PATH ?? "/",
   define: { __APP_VERSION__: JSON.stringify(process.env.GITHUB_SHA?.slice(0, 7) ?? "dev") },
-  build: { target: "es2022", chunkSizeWarningLimit: 4000 },
+  build: { rollupOptions: { input: ["index.html", "prehled.html"] }, target: "es2022", chunkSizeWarningLimit: 4000 },
   test: { exclude: ["e2e/**", "worker/**", "node_modules/**"] },
 });

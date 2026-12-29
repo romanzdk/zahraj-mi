@@ -1,0 +1,105 @@
+// The owner's overview of what is read, what it costs and how close the limits are. The Worker decides who may see it.
+import { AiError, call } from "./ai";
+
+interface Overview {
+  limits: { id: string; used: number; limit: number }[];
+  openrouter: { month: number; limit: number | null; remaining: number | null } | null;
+  readings: { day: string; who: string; outcome: string; count: number; cost: number }[];
+  accounts: { total: number; week: number; songs: number; latest: { email: string; created: number; songs: number }[] };
+  invites: { name: string; used: number; limit: number }[];
+}
+
+const LIMITS: Record<string, string> = {
+  "all:day": "Čtení dnes",
+  "all:month": "Čtení tento měsíc",
+  mail: "E-maily dnes",
+};
+const REFUSED = ["busy", "ip_limit", "free_used", "daily_limit"];
+const READ = ["read", "retake"];
+
+const get = (id: string) => document.getElementById(id)!;
+const amount = (value: number) => value.toLocaleString("cs-CZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const usd = (value: number) => `${amount(value)} USD`;
+const date = (value: string | number) => new Date(value).toLocaleDateString("cs-CZ", { day: "numeric", month: "numeric" });
+
+function meter(name: string, used: number, limit: number, text = `${used} z ${limit}`): HTMLElement {
+  const row = document.createElement("div");
+  row.className = used >= limit * 0.8 ? "limit high" : "limit";
+  const line = document.createElement("div");
+  const label = document.createElement("span");
+  label.textContent = name;
+  const value = document.createElement("strong");
+  value.textContent = text;
+  line.append(label, value);
+  const bar = document.createElement("progress");
+  bar.max = limit || 1;
+  bar.value = used;
+  bar.setAttribute("aria-label", name);
+  row.append(line, bar);
+  return row;
+}
+
+/** Numbers go to the right. */
+function table(heads: string[], rows: (string | number)[][], empty: string): HTMLElement {
+  if (!rows.length) {
+    const p = document.createElement("p");
+    p.textContent = empty;
+    return p;
+  }
+  const el = document.createElement("table");
+  const fill = (row: HTMLTableRowElement, tag: "th" | "td", values: (string | number)[]) =>
+    values.forEach((value, i) => {
+      const cell = document.createElement(tag);
+      cell.textContent = String(value);
+      if (i > 0) cell.className = "number";
+      row.append(cell);
+    });
+  fill(el.createTHead().insertRow(), "th", heads);
+  const body = el.createTBody();
+  for (const row of rows) fill(body.insertRow(), "td", row);
+  return el;
+}
+
+function show(o: Overview): void {
+  const money = o.openrouter;
+  get("limits").replaceChildren(
+    ...o.limits.map((l) => meter(LIMITS[l.id] ?? l.id, l.used, l.limit)),
+    money?.limit
+      ? meter("Útrata u OpenRouteru", money.limit - (money.remaining ?? money.limit), money.limit, `${amount(money.limit - (money.remaining ?? money.limit))} z ${usd(money.limit)}`)
+      : table([], [], money ? `Útrata u OpenRouteru tento měsíc: ${usd(money.month)}, klíč nemá limit.` : "OpenRouter teď neodpovídá, útratu neznám."),
+  );
+
+  const sum = (rows: Overview["readings"], outcomes?: string[]) => rows.filter((r) => !outcomes || outcomes.includes(r.outcome)).reduce((n, r) => n + r.count, 0);
+  const cost = (rows: Overview["readings"]) => rows.reduce((n, r) => n + r.cost, 0);
+  const failed = (rows: Overview["readings"]) => sum(rows) - sum(rows, READ) - sum(rows, REFUSED);
+  const by = (who: string) => sum(o.readings.filter((r) => r.who === who), READ);
+  get("sums").textContent =
+    `Přečteno ${sum(o.readings, READ)} (bez účtu ${by("visitor")}, s účtem ${by("account")}, na pozvánku ${by("invite")}), nepovedlo se ${failed(o.readings)}, odmítnuto kvůli limitu ${sum(o.readings, REFUSED)}, cena ${usd(cost(o.readings))}.`;
+  const days = [...new Set(o.readings.map((r) => r.day))];
+  get("days").replaceChildren(
+    table(
+      ["Den", "Čtení", "Špatná fotka", "Chyba", "Limit", "USD"],
+      days.map((day) => {
+        const rows = o.readings.filter((r) => r.day === day);
+        return [date(day), sum(rows, READ), sum(rows, ["retake"]), failed(rows), sum(rows, REFUSED), amount(cost(rows))];
+      }),
+      "Zatím nikdo nic nečetl.",
+    ),
+  );
+
+  get("accounts-sum").textContent = `Celkem ${o.accounts.total}, za posledních 7 dní ${o.accounts.week}. Tady jsou nejnovější:`;
+  get("accounts").replaceChildren(
+    table(["E-mail", "Od", "Zdarma"], o.accounts.latest.map((a) => [a.email, date(a.created * 1000), `${a.songs} z ${o.accounts.songs}`]), "Zatím žádný."),
+  );
+  get("invites").replaceChildren(table(["Jméno", "Čtení dnes"], o.invites.map((i) => [i.name, `${i.used} z ${i.limit}`]), "Žádná pozvánka."));
+  get("status").hidden = true;
+  get("overview").hidden = false;
+}
+
+call<Overview>("/api/admin", {}).then(show, (err: unknown) => {
+  get("status").textContent =
+    err instanceof AiError && err.code === "forbidden"
+      ? "Přehled vidí jen správce. Přihlas se v aplikaci jeho účtem a otevři stránku znovu."
+      : "Přehled se nepodařilo načíst. Zkus to za chvíli.";
+  console.error(err);
+});

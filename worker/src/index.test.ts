@@ -65,6 +65,7 @@ function env(codes: Record<string, string> = { "abc123": "Jana" }, limit = "2", 
     KV: {
       get: async (k: string) => store.get(k) ?? null,
       put: async (k: string, v: string) => void store.set(k, v),
+      list: async () => ({ keys: [...store.keys()].map((name) => ({ name })) }),
     } as unknown as KVNamespace,
     USAGE: usageNamespace(),
     ...over,
@@ -233,6 +234,33 @@ describe("reading without an invite", () => {
       expect(res.status).toBe(200);
       expect(res.headers.get("Cache-Control")).toBe("private, no-store");
       expect(res.headers.get("Access-Control-Allow-Origin")).toBe(SITE);
+    });
+
+    it("shows the overview only to the owner, from the site", async () => {
+      stubServices();
+      const e = signedIn({ ADMIN_EMAIL: "Jana@example.org" });
+      const ask = (over: Record<string, string> = {}) => worker.fetch(req("/api/admin", { headers: { ...headers, ...over } }), e);
+      expect((await ask()).status).toBe(403);
+      e.ADMIN_EMAIL = undefined;
+      expect((await ask()).status).toBe(403);
+      e.ADMIN_EMAIL = "A@example.org";
+      expect((await ask({ Cookie: "" })).status).toBe(403);
+      expect((await ask({ Origin: "https://romanzdk.github.io" })).status).toBe(403);
+      expect(await (await worker.fetch(req("/api/auth/me", { headers }), e)).json()).toMatchObject({ admin: true });
+
+      waiting.length = 0;
+      expect((await readAs(e)).status).toBe(200);
+      await Promise.all(waiting);
+      const res = await ask();
+      expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+      const day = new Date().toISOString().slice(0, 10);
+      expect(await res.json()).toMatchObject({
+        limits: [{ id: "all:day", used: 1, limit: 30 }, { id: "all:month", used: 1, limit: 125 }, { id: "mail", used: 0, limit: 40 }],
+        readings: [{ day, who: "account", outcome: "read", count: 1 }],
+        accounts: { total: 1, latest: [{ email: "a@example.org", songs: 1 }] },
+        invites: [{ name: "Jana", used: 0, limit: 2 }],
+      });
+      waiting.length = 0;
     });
   });
 
@@ -518,6 +546,7 @@ describe("a visitor who leaves during the reading", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("gets the song back once, the money cap keeps it", async () => {
+    waiting.length = 0;
     const leave = new AbortController();
     vi.stubGlobal("fetch", async (url: string) => {
       if (url.includes("siteverify")) return Response.json({ success: true });
