@@ -8,6 +8,17 @@ export interface AiNote {
   lyric: string;
 }
 
+export const SIGNS = ["", "segno", "coda", "toCoda", "fine", "dc", "ds"] as const;
+
+export interface AiMeasure {
+  notes: AiNote[];
+  repeatStart: boolean;
+  repeatEnd: boolean;
+  /** Numbers under the ending bracket, "1" or "1,2"; "" when there is none. */
+  ending: string;
+  sign: (typeof SIGNS)[number];
+}
+
 export interface AiMelody {
   title: string;
   /** Sharps (positive) or flats (negative) in the key signature. */
@@ -16,7 +27,7 @@ export interface AiMelody {
   beatType: number;
   /** Quarter notes per minute, 0 when the page does not say. */
   tempo: number;
-  measures: { notes: AiNote[] }[];
+  measures: AiMeasure[];
 }
 
 export const MELODY_SCHEMA = {
@@ -34,8 +45,11 @@ export const MELODY_SCHEMA = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["notes"],
+        required: ["repeatStart", "ending", "sign", "notes", "repeatEnd"],
         properties: {
+          repeatStart: { type: "boolean" },
+          ending: { type: "string" },
+          sign: { type: "string", enum: SIGNS },
           notes: {
             type: "array",
             items: {
@@ -49,6 +63,7 @@ export const MELODY_SCHEMA = {
               },
             },
           },
+          repeatEnd: { type: "boolean" },
         },
       },
     },
@@ -79,5 +94,13 @@ export function validateMelody(value: unknown): AiMelody {
     }
   }
   if (notes === 0) throw new NoNotesError("no notes found");
-  return { ...m, title: String(m.title ?? ""), tempo: m.tempo > 0 && m.tempo < 400 ? m.tempo : 0 };
+  // A misread sign must not cost the visitor the whole song.
+  const measures = m.measures.map((bar) => ({
+    ...bar,
+    repeatStart: bar.repeatStart === true,
+    repeatEnd: bar.repeatEnd === true,
+    ending: [...new Set(String(bar.ending ?? "").match(/[1-9]/g) ?? [])].sort().join(","),
+    sign: SIGNS.includes(bar.sign) ? bar.sign : ("" as const),
+  }));
+  return { ...m, measures, title: String(m.title ?? ""), tempo: m.tempo > 0 && m.tempo < 400 ? m.tempo : 0 };
 }

@@ -14,6 +14,10 @@ export function setupEditor(onEdit: (xml: string, preview?: number) => Melody) {
   const list = document.getElementById("note-list")!;
   const meter = document.getElementById("meter") as HTMLSelectElement;
   const duration = document.getElementById("duration") as HTMLSelectElement;
+  const checkbox = (id: string) => document.getElementById(id) as HTMLInputElement;
+  const repeatStart = checkbox("repeat-start");
+  const repeatEnd = checkbox("repeat-end");
+  const ending = document.getElementById("ending") as HTMLSelectElement;
   let editor: Editor;
   let melody: Melody;
   let pendingXml = "";
@@ -28,6 +32,14 @@ export function setupEditor(onEdit: (xml: string, preview?: number) => Melody) {
     duration.replaceChildren(...Array.from(lengths, ([value, key]) => new Option(t(key), String(value))));
     if (!lengths.has(note.duration)) duration.add(new Option(t("edit.custom", { n: note.duration }), ""));
     duration.value = lengths.has(note.duration) ? String(note.duration) : "";
+    const marks = editor.marks;
+    repeatStart.checked = marks.start;
+    repeatEnd.checked = marks.end > 0;
+    const passes = marks.endings.join(",");
+    ending.replaceChildren(new Option(t("edit.noEnding"), ""),
+      ...[...new Set(["1", "2", passes])].filter(Boolean).map(n => new Option(n.replaceAll(",", ". ") + ".", n)));
+    ending.value = passes;
+    document.getElementById("repeat-label")!.textContent = t("edit.repeat", { n: note.measure + 1 });
     button("previous-note").disabled = selected === 0;
     button("next-note").disabled = selected === notes.length - 1;
     button("remove-note").disabled = notes.length === 1;
@@ -82,6 +94,9 @@ export function setupEditor(onEdit: (xml: string, preview?: number) => Melody) {
   button("insert-note").onclick = () => { editor.insert(); commit(); };
   button("remove-note").onclick = () => { editor.remove(); commit(); };
   meter.onchange = () => { editor.meter(meter.value); commit(); };
+  repeatStart.onchange = () => { editor.repeat({ start: repeatStart.checked }); commit(); };
+  repeatEnd.onchange = () => { editor.repeat({ end: repeatEnd.checked }); commit(); };
+  ending.onchange = () => { editor.repeat({ ending: ending.value }); commit(); };
   duration.onchange = () => { editor.duration(Number(duration.value)); commit(); };
   panel.querySelectorAll<HTMLButtonElement>("[data-shift]").forEach(b => {
     b.onclick = () => commit(editor.shift(Number(b.dataset.shift)));

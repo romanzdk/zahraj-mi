@@ -10,7 +10,7 @@ import { setupEditor } from "./editor-view";
 import { maxPages, PageLimit, PdfSizeLimit, pdfPages } from "./pdf";
 import { AiError, mergeAiMelodies, aiMelodyToMusicXml, type AiMelody, checkAccess, codeFromUrl, isKnownVisitor, newCode, recognizeWithAi, storeCode, storeNewCode, storedCode, type AiAccess } from "./ai";
 import { applyTranslations, getLang, setLang, t, type Key, type Lang } from "./i18n";
-import { melodyRange, midiToName, parseMusicXml, type Melody } from "./melody";
+import { hasRepeats, melodyRange, midiToName, parseMusicXml, type Melody } from "./melody";
 import { melodyToMidi } from "./midi";
 import { isIos } from "./device";
 import { diagnostics } from "./diagnostics";
@@ -456,6 +456,7 @@ function renderPlayer(): void {
   const m = state.melody;
   if (!m) return;
   els.tempoValue.textContent = els.tempo.value;
+  els.repeats.parentElement!.hidden = !hasRepeats(m);
   els.transposeValue.textContent = state.transpose
     ? (state.transpose > 0 ? "+" : "−") + Math.abs(state.transpose)
     : t("player.original").toLowerCase();
@@ -718,7 +719,7 @@ async function openSong(song: Song): Promise<void> {
 player.setEvents({
   onNote: (note) => {
     els.countin.textContent = "";
-    scoreView.moveTo(note.start);
+    scoreView.moveTo(note.measure, note.start - (state.melody?.measureStarts[note.measure] ?? 0));
   },
   onCountIn: (beat) => {
     els.countin.textContent = t("player.countBeat", { n: beat });
@@ -917,7 +918,7 @@ els.downloadMp3.addEventListener("click", async () => {
 });
 
 els.downloadMidi.addEventListener("click", () => {
-  if (state.melody) download(melodyToMidi(state.melody, state.transpose, Number(els.tempo.value)), "audio/midi", "mid");
+  if (state.melody) download(melodyToMidi(state.melody, state.transpose, Number(els.tempo.value), els.repeats.checked), "audio/midi", "mid");
 });
 els.downloadXml.addEventListener("click", () => {
   if (state.musicXml) download(state.musicXml, "application/vnd.recordare.musicxml+xml", "musicxml");

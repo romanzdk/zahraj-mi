@@ -1,4 +1,5 @@
 import { pitchToMidi } from "./melody";
+import { bracket, readMarks } from "./repeats";
 
 export const durations = new Map([
   [4, "whole"], [3, "half"], [2, "half"], [1.5, "quarter"], [1, "quarter"], [0.5, "eighth"], [0.25, "16th"],
@@ -88,6 +89,53 @@ export class Editor {
     const old = attrs.querySelector("time");
     if (old) old.replaceWith(time);
     else attrs.insertBefore(time, attrs.querySelector("staves, part-symbol, instruments, clef, staff-details, transpose"));
+    this.save();
+  }
+
+  private get bars() { return Array.from(this.part.querySelectorAll("measure")); }
+
+  /** Repeat signs of the selected note's measure. */
+  get marks() { return readMarks(this.bars)[this.notes[this.selected].measure]; }
+
+  repeat(change: { start?: boolean; end?: boolean; ending?: string }) {
+    const { bars } = this;
+    const all = readMarks(bars).map(m => ({ start: m.start, end: m.end > 0, times: m.end, endings: m.endings.join(",") }));
+    const mark = all[this.notes[this.selected].measure];
+    mark.start = change.start ?? mark.start;
+    mark.end = change.end ?? mark.end;
+    mark.endings = change.ending ?? mark.endings;
+    bars.forEach((bar, i) => {
+      const { start, end, times, endings } = all[i];
+      const { opens, closes } = bracket(all, i);
+      for (const old of Array.from(bar.children)) {
+        if (old.localName === "barline" && old.querySelector("repeat, ending")) old.remove();
+      }
+      const line = (location: string, style: string, type: string, repeat: Element | null) => {
+        const node = element(bar, "barline");
+        node.setAttribute("location", location);
+        if (repeat) node.append(element(node, "bar-style", style));
+        if (type) {
+          const ending = element(node, "ending");
+          ending.setAttribute("number", endings);
+          ending.setAttribute("type", type);
+          node.append(ending);
+        }
+        if (repeat) node.append(repeat);
+        return node;
+      };
+      const sign = (direction: string) => {
+        const node = element(bar, "repeat");
+        node.setAttribute("direction", direction);
+        if (direction === "backward" && times > 2) node.setAttribute("times", String(times));
+        return node;
+      };
+      if (start || opens) bar.prepend(line("left", "heavy-light", opens ? "start" : "", start ? sign("forward") : null));
+      if (end || closes) {
+        // A measure has one right bar line.
+        bar.querySelector('barline[location="right"], barline:not([location])')?.remove();
+        bar.append(line("right", "light-heavy", closes ? "stop" : "", end ? sign("backward") : null));
+      }
+    });
     this.save();
   }
 

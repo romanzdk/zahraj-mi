@@ -47,7 +47,7 @@ Until December 2026 the notes were read in the browser by [homr](https://github.
 
 - Best results come from a **single melody line**, printed, photographed straight and sharp (like a songbook page).
 - Handwritten music, very dense piano scores and low-light photos are often misread. Always check the shown score.
-- Accompaniment is suggested from the melody, so it may differ from printed chords. Repeats work for complete sections with first and second endings.
+- Accompaniment is suggested from the melody, so it may differ from printed chords. Repeats are played with their endings, D.C., D.S., Fine and Coda; a sign the reading missed can be added in the editor.
 - Sharing supports up to 256 KiB of uncompressed song data and 32,000 characters in the URL. Some messaging apps shorten long links. If a link is too long for a QR code, copy it instead.
 
 ## Running locally

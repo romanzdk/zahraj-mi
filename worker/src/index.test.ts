@@ -453,6 +453,11 @@ describe("validateMelody", () => {
   });
 
   it("rejects bad pitches, lengths and time signatures", () => {
+    expect(validateMelody(good).measures[0]).toMatchObject({ repeatStart: false, repeatEnd: false, ending: "", sign: "" });
+    const signs = (bar: object) => validateMelody({ ...good, measures: [{ ...good.measures[0], ...bar }] }).measures[0];
+    expect(signs({ repeatStart: true, repeatEnd: true, ending: "2., 1.", sign: "dc" }))
+      .toMatchObject({ repeatStart: true, repeatEnd: true, ending: "1,2", sign: "dc" });
+    expect(signs({ repeatEnd: "yes", ending: null, sign: "volta" })).toMatchObject({ repeatEnd: false, ending: "", sign: "" });
     expect(() => validateMelody({ ...good, measures: [{ notes: [{ pitch: "H4", duration: 1, lyric: "" }] }] })).toThrow(/pitch/);
     expect(() => validateMelody({ ...good, measures: [{ notes: [{ pitch: "C4", duration: 0, lyric: "" }] }] })).toThrow(/duration/);
     expect(() => validateMelody({ ...good, beatType: 3 })).toThrow(/time/);
