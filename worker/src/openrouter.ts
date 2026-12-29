@@ -26,7 +26,12 @@ Work carefully, the photo may be small, blurry or skewed:
      (jump to the coda after this measure); otherwise "".
    - If a repeat sign stands inside a measure, end the measure there and start a new one; both are then shorter.
    Never guess a repeat that is not printed.
-6. Songs often repeat a motif a step lower or higher (sequences). If one copy is clearer, use it to read the others.
+6. Say honestly what you could not read. Set "uncertain" to true for a measure when at least one of its notes is covered,
+   cut off by the edge of the photo, washed out by a reflection, or so blurred that you are not sure of its pitch or length,
+   also when you filled it in from a similar place, from the lyrics or because you know the song. Otherwise false.
+   For a place where you see no notes at all and no similar place helps, write rests that fill the measure. Never leave
+   a hidden measure out, and never use any other pitch than a note name or "rest".
+7. Songs often repeat a motif a step lower or higher (sequences). If one copy is clearer, use it to read the others.
 
 Return only the JSON object. tempo is quarter notes per minute if printed, otherwise 0.`;
 

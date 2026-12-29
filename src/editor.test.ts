@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { expect, it } from "vitest";
 import { Editor } from "./editor";
-import { parseMusicXml } from "./melody";
+import { GUESS_COLOR, parseMusicXml } from "./melody";
 
 const xml = '<score-partwise><part><measure><note><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration></note></measure></part></score-partwise>';
 it("edits pitch, duration and meter and undoes changes exactly", () => {
@@ -20,6 +20,19 @@ it("edits pitch, duration and meter and undoes changes exactly", () => {
   expect(parseMusicXml(e.xml).notes).toHaveLength(1);
   while (e.canUndo) e.undo();
   expect(e.xml).toBe(xml);
+});
+
+it("clears the guess colour of the corrected measure only, undo brings it back", () => {
+  const note = `<note color="${GUESS_COLOR}"><pitch><step>C</step><octave>4</octave></pitch><duration>1</duration></note>`;
+  const guessed = `<score-partwise><part><measure>${note}${note}</measure><measure>${note}</measure></part></score-partwise>`;
+  const coloured = (s: string) => s.split(GUESS_COLOR).length - 1;
+  for (const edit of [(e: Editor) => e.shift(1), (e: Editor) => e.duration(2), (e: Editor) => e.insert(), (e: Editor) => e.remove()]) {
+    const e = new Editor(guessed);
+    edit(e);
+    expect(coloured(e.xml)).toBe(1);
+    e.undo();
+    expect(coloured(e.xml)).toBe(3);
+  }
 });
 
 it("preserves other note lengths when adding a sixteenth, then deletes to a rest", () => {

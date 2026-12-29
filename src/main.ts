@@ -8,7 +8,7 @@ import { MusicFileLimit, readMusicXmlFile } from "./music-file";
 import { countEvent } from "./analytics";
 import { setupEditor } from "./editor-view";
 import { maxPages, PageLimit, PdfSizeLimit, pdfPages } from "./pdf";
-import { AiError, mergeAiMelodies, aiMelodyToMusicXml, type AiMelody, checkAccess, codeFromUrl, isKnownVisitor, newCode, recognizeWithAi, storeCode, storeNewCode, storedCode, type AiAccess } from "./ai";
+import { AiError, guessedMeasures, mergeAiMelodies, aiMelodyToMusicXml, type AiMelody, checkAccess, codeFromUrl, isKnownVisitor, newCode, recognizeWithAi, storeCode, storeNewCode, storedCode, type AiAccess } from "./ai";
 import { applyTranslations, getLang, setLang, t, type Key, type Lang } from "./i18n";
 import { hasRepeats, melodyRange, midiToName, parseMusicXml, type Melody } from "./melody";
 import { melodyToMidi } from "./midi";
@@ -306,6 +306,8 @@ async function readNotes(): Promise<void> {
   setStatus("ai.working");
   scrollTo(els.status, "nearest");
   let done = false;
+  let guessed = "";
+  let retake = false;
   try {
     const access = state.access ?? (await loadAccess());
     if (!code && access.remaining === 0) throw new AiError("free_used", "no free songs left");
@@ -318,7 +320,7 @@ async function readNotes(): Promise<void> {
       const progress = () => pages.length === 1 ? setStatus("ai.working")
         : setStatus("pages.progress", { i: completed.length + 1, n: pages.length });
       progress();
-      const { melody, remaining } = await recognizeWithAi(pages[completed.length], code, async () => {
+      const { melody, remaining, retake: free } = await recognizeWithAi(pages[completed.length], code, async () => {
         const token = await humanToken(els.turnstile, access.siteKey ?? "", getLang(), () => {
           setStatus("ai.confirmHuman");
           scrollTo(els.status, "nearest");
@@ -327,13 +329,17 @@ async function readNotes(): Promise<void> {
         return token;
       });
       state.access = { ...access, remaining };
+      retake ||= free === true;
       completed.push(melody);
     }
-    const musicXml = aiMelodyToMusicXml(mergeAiMelodies(completed));
+    const read = mergeAiMelodies(completed);
+    guessed = guessedMeasures(read.measures);
+    const musicXml = aiMelodyToMusicXml(read);
     // The song is paid for: save it before drawing, which can fail.
     openMelody(musicXml);
     countEvent("rozpoznano");
-    setStatus("status.done");
+    if (!guessed) setStatus("status.done");
+    else setStatus(retake ? "status.retake" : /\D/.test(guessed) ? "status.guessedMany" : "status.guessedOne", { m: guessed });
     remember(musicXml, pages[0]);
     // Another tap would read the same photo again and cost another song.
     state.pages = [];
@@ -362,7 +368,7 @@ async function readNotes(): Promise<void> {
   }
   renderAi();
   // Above the player, so that the songs left (or the offer) and the player are both on the screen.
-  const target = els.more.hidden ? (done ? els.aiRemaining : els.status) : els.more;
+  const target = els.more.hidden ? (done && !guessed ? els.aiRemaining : els.status) : els.more;
   scrollTo(target, done ? "start" : "nearest");
   // The button lost the focus while it was disabled, and may be gone now.
   (els.recognizeButton.hidden ? target : els.recognizeButton).focus({ preventScroll: true });

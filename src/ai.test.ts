@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { mergeAiMelodies, aiMelodyToMusicXml, type AiMelody } from "./ai";
+import { guessedMeasures, mergeAiMelodies, aiMelodyToMusicXml, type AiMelody } from "./ai";
 import { cropBoxes, cropScale } from "./crops";
-import { parseMusicXml } from "./melody";
+import { GUESS_COLOR, parseMusicXml } from "./melody";
 
 const melody: AiMelody = {
   title: "Vánoční <test>",
@@ -24,6 +24,25 @@ const melody: AiMelody = {
     { notes: [{ pitch: "C4", duration: 1, lyric: "nám." }, { pitch: "rest", duration: 2, lyric: "" }] },
   ],
 };
+
+describe("guessed measures", () => {
+  const marked = (...uncertain: number[]) =>
+    melody.measures.concat(melody.measures).map((m, i) => ({ ...m, uncertain: uncertain.includes(i + 1) }));
+
+  it("are listed as ranges", () => {
+    expect(guessedMeasures(marked())).toBe("");
+    expect(guessedMeasures(marked(2))).toBe("2");
+    expect(guessedMeasures(marked(1, 3, 4, 5))).toBe("1, 3–5");
+  });
+
+  it("have coloured notes and rests", () => {
+    const xml = aiMelodyToMusicXml({ ...melody, measures: marked(3).slice(0, 3) });
+    const doc = new DOMParser().parseFromString(xml, "text/xml");
+    const coloured = [...doc.querySelectorAll("measure")].map((m) => m.querySelectorAll(`note[color="${GUESS_COLOR}"]`).length);
+    expect(coloured).toEqual([0, 0, 2]);
+    expect(parseMusicXml(xml).notes).toEqual(parseMusicXml(aiMelodyToMusicXml(melody)).notes);
+  });
+});
 
 describe("aiMelodyToMusicXml", () => {
   it("round-trips through the MusicXML reader", () => {

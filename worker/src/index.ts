@@ -73,6 +73,8 @@ export function visitorId(request: Request): string | null {
 const today = () => new Date().toISOString().slice(0, 10);
 const thisMonth = () => today().slice(0, 7);
 const DAY_MS = 86_400_000;
+/** From this share of guessed measures the photo is worth taking again. */
+const BAD_PHOTO = 1 / 3;
 
 /** Counts readings in one period (a day, a month or "ever"). Calls to one object run one at a time and storage.kv is
  * synchronous, so parallel requests cannot all pass the check before one of them counts (KV is eventually consistent). */
@@ -80,6 +82,15 @@ export class DailyUsage extends DurableObject {
   private used(period: string): number {
     const u = this.ctx.storage.kv.get<{ period: string; used: number }>("usage");
     return u?.period === period ? u.used : 0;
+  }
+
+  /** Gives a badly readable photo back, but never two in a row, or bad photos would be read for free forever.
+   * A song from a pack is not counted here, so it has no period. */
+  retake(period: string | null, badPhoto: boolean): boolean {
+    const free = badPhoto && !this.ctx.storage.kv.get<boolean>("retake");
+    this.ctx.storage.kv.put("retake", free);
+    if (free && period) this.giveBack(period);
+    return free;
   }
 
   remaining(limit: number, period: string): number {
@@ -308,11 +319,15 @@ export default {
           (s) => (spent = s),
           PROVIDERS,
         );
+        const gone = settled;
         settled = true;
-        log({});
+        const { measures } = result.melody;
+        const guessed = measures.filter((m) => m.uncertain).length;
+        const retake = !gone && (await usage(env, person).retake(settlePack ? null : person.period, guessed >= measures.length * BAD_PHOTO));
+        log({ measures: measures.length, guessed, retake });
         // The notes are read; a failed count must not take them away. The hold on the song runs out by itself.
-        await settlePack?.(true).catch((err: unknown) => console.log(JSON.stringify({ pack: String(err) })));
-        return json({ ...result, remaining: await left(person) });
+        await settlePack?.(!retake).catch((err: unknown) => console.log(JSON.stringify({ pack: String(err) })));
+        return json({ ...result, retake, remaining: await left(person) });
       } catch (err) {
         await giveBack();
         log({ error: String(err) });
