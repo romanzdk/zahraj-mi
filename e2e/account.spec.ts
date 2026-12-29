@@ -44,6 +44,23 @@ async function mockAccounts(page: Page, errors: Record<string, [number, string]>
 
 const posts = (worker: { calls: { path: string }[] }, path: string) => worker.calls.filter((c) => c.path === path);
 
+for (const width of [320, 360, 390]) {
+  test(`the header fits one row at ${width} px in both languages`, async ({ page }) => {
+    await mockAccounts(page);
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto("./");
+    for (const other of ["English", "Čeština"]) {
+      const language = page.getByRole("button", { name: other, exact: true });
+      await expect(language).toBeVisible();
+      await expect(page.locator("#account-open")).toBeVisible();
+      const tops = await page.locator(".tools .btn:visible").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().top));
+      expect(new Set(tops).size).toBe(1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      await language.click();
+    }
+  });
+}
+
 test("a visitor who does not sign in is not asked about", async ({ page }) => {
   const worker = await mockAccounts(page);
   await page.goto("./");

@@ -2,7 +2,7 @@
   "name": "zahraj-mi-ai",
   "private": true,
   "version": "0.1.0",
-  "description": "AI note reading for Zahraj mi: a Cloudflare Worker that calls OpenRouter.",
+  "description": "AI note reading for Zahraj noty: a Cloudflare Worker that calls OpenRouter.",
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
