@@ -4,7 +4,18 @@ compatibility_date = "2026-11-01"
 # Tells the Worker when a visitor leaves during a reading, so the song can be given back.
 compatibility_flags = ["enable_request_signal"]
 
+# The session cookie needs the Worker on the same site as the page. The workers.dev address stays for older pages
+# kept offline; without workers_dev a route would turn it off.
+workers_dev = true
+routes = [{ pattern = "api.zahrajnoty.cz", custom_domain = true }]
+
 [vars]
+# The only page that may use accounts.
+APP_ORIGIN = "https://zahrajnoty.cz"
+# Songs per account, ever.
+ACCOUNT_LIMIT = "3"
+# Resend gives 100 e-mails a day to all apps of one account together.
+MAIL_DAILY_LIMIT = "40"
 ALLOWED_ORIGINS = "https://zahrajnoty.cz,https://romanzdk.github.io,http://localhost:5173,http://localhost:4173"
 MODEL = "openai/gpt-6.2-sol"
 REASONING_EFFORT = "low"
@@ -26,6 +37,12 @@ TOTAL_MONTHLY_LIMIT = "125"
 binding = "KV"
 id = "6c9ea1e8bbb24531a314c70686322bd2"
 
+# Accounts: people, sessions and sign-in links. Schema: npx wrangler d1 migrations apply zahraj-ucty --remote
+[[d1_databases]]
+binding = "DB"
+database_name = "zahraj-ucty"
+database_id = "f7c83d04-4199-4097-a37d-89b53894a93f"
+
 # Usage counters: one object per invite code, visitor, IP address and for the total (atomic, unlike KV).
 [[durable_objects.bindings]]
 name = "USAGE"
@@ -35,4 +52,5 @@ class_name = "DailyUsage"
 tag = "v1"
 new_sqlite_classes = ["DailyUsage"]
 
-# Secrets, not committed: npx wrangler secret put OPENROUTER_API_KEY (and TURNSTILE_SECRET_KEY)
+# Secrets, not committed: npx wrangler secret put OPENROUTER_API_KEY (TURNSTILE_SECRET_KEY,
+# and for accounts SESSION_SECRET, RESEND_API_KEY, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET)

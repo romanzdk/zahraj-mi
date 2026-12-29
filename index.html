@@ -80,6 +80,7 @@
         <h1>Zahraj mi</h1>
       </div>
       <div class="tools">
+        <button type="button" class="btn small" id="account-open" data-i18n="account.signIn" hidden></button>
         <div class="seg" role="group" data-i18n-label="lang.label">
           <button type="button" data-lang="cs" title="Čeština"><svg class="flag" aria-hidden="true"><use href="#flag-cs" /></svg><span class="seg-text">CS</span></button>
           <button type="button" data-lang="en" title="English"><svg class="flag" aria-hidden="true"><use href="#flag-en" /></svg><span class="seg-text">EN</span></button>
@@ -91,6 +92,39 @@
         </div>
       </div>
     </header>
+
+    <dialog id="account" aria-labelledby="account-title">
+      <div class="account-head">
+        <h2 id="account-title" tabindex="-1" data-i18n="account.title"></h2>
+        <button type="button" class="btn small" id="account-close" data-i18n="dialog.close"></button>
+      </div>
+      <form id="account-login">
+        <p data-i18n="account.intro"></p>
+        <button type="button" class="btn" id="account-google" data-i18n="account.google"></button>
+        <p class="muted" data-i18n="account.or"></p>
+        <label for="account-email" data-i18n="account.email"></label>
+        <input id="account-email" type="email" autocomplete="email" required maxlength="254" />
+        <button type="submit" class="btn primary" data-i18n="account.send"></button>
+        <p><a class="underlined" href="privacy.html" target="_blank" rel="noopener" data-i18n="account.privacy"></a></p>
+      </form>
+      <div id="account-sent" hidden>
+        <p><span data-i18n="account.sentTo"></span> <strong id="account-sent-to"></strong></p>
+        <p data-i18n="account.sentHint"></p>
+        <button type="button" class="btn" id="account-resend"></button>
+        <button type="button" class="btn" id="account-change" data-i18n="account.change"></button>
+      </div>
+      <div id="account-confirm" hidden>
+        <p data-i18n="account.confirmText"></p>
+        <button type="button" class="btn primary" id="account-finish" data-i18n="account.signIn"></button>
+      </div>
+      <div id="account-details" hidden>
+        <p><span data-i18n="account.signedInAs"></span> <strong id="account-user"></strong></p>
+        <p class="muted" data-i18n="account.localSongs"></p>
+        <button type="button" class="btn" id="account-logout" data-i18n="ai.logout"></button>
+      </div>
+      <div id="account-turnstile"></div>
+      <p role="status" id="account-status"></p>
+    </dialog>
 
     <main>
       <p id="offline" class="offline" role="status" data-i18n="pwa.offline" hidden></p>
@@ -160,6 +194,7 @@
         <p class="firsttime" id="ai-remaining" tabindex="-1" hidden></p>
         <div id="more" class="more" tabindex="-1" role="group" aria-labelledby="more-text" hidden>
           <p id="more-text" data-i18n="more.offer"></p>
+          <button type="button" class="btn primary" id="more-sign-in" data-i18n="account.signIn" hidden></button>
           <button type="button" class="btn primary" id="more-button" data-i18n="more.button"></button>
           <p id="more-thanks" role="status" tabindex="-1"></p>
         </div>

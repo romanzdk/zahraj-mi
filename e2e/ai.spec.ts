@@ -34,7 +34,11 @@ const melody = {
   ],
 };
 
-const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Expose-Headers": "*" };
+const cors = {
+  "Access-Control-Allow-Origin": "http://localhost:4173",
+  "Access-Control-Allow-Credentials": "true",
+  "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Visitor, X-Turnstile",
+};
 type Reply = { status?: number; json: unknown };
 const read = (remaining: number): Reply => ({ json: { melody, model: "test", costUsd: 0.03, seconds: 1, remaining } });
 const fail = (status: number, error: string): Reply => ({ status, json: { error } });
@@ -115,7 +119,19 @@ test("a newcomer reads a photo without signing up", async ({ page }) => {
   expect(seen.reads.map((r) => r.headers()["x-turnstile"])).toEqual(["token-1", "token-2"]);
 });
 
-test("after three songs it offers the pack and counts the interest once", async ({ page }) => {
+test("after three songs it offers signing in", async ({ page }) => {
+  await mockTurnstile(page);
+  await mockWorker(page, free(1), [read(0)]);
+  await openCzech(page);
+  await pickPhoto(page);
+  await page.locator("#recognize-button").click();
+  await expect(page.locator("#more-text")).toContainText("dostaneš zdarma další 3");
+  await expect(page.locator("#more-button")).toBeHidden();
+  await page.locator("#more-sign-in").click();
+  await expect(page.locator("#account-email")).toBeVisible();
+});
+
+test("after the songs of an account it offers the pack and counts the interest once", async ({ page }) => {
   await page.addInitScript(() => {
     const seen: string[] = [];
     const goatcounter = {};
@@ -126,9 +142,10 @@ test("after three songs it offers the pack and counts the interest once", async 
     Object.assign(window, { goatcounter, seenEvents: seen });
   });
   await mockTurnstile(page);
-  const seen = await mockWorker(page, free(1), [read(0)]);
+  const seen = await mockWorker(page, { json: { remaining: 1, siteKey: "site-key", account: true } }, [read(0)]);
   await openCzech(page);
   await pickPhoto(page);
+  await expect(page.locator("#ai-remaining")).toHaveText("Z účtu ti zbývá písniček: 1.");
   await page.locator("#recognize-button").click();
   await expect(page.locator("#more")).toBeVisible();
   await expect(page.locator("#more-text")).toContainText("20 písniček za 89 Kč");

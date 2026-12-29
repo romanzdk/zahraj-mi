@@ -1,4 +1,6 @@
+import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { database } from "./test-db.ts";
 
 const waiting: Promise<unknown>[] = [];
 vi.mock("cloudflare:workers", () => ({
@@ -53,6 +55,9 @@ function env(codes: Record<string, string> = { "abc123": "Jana" }, limit = "2", 
     TURNSTILE_SECRET_KEY: "turnstile-secret",
     DAILY_LIMIT: limit,
     FREE_LIMIT: "3",
+    APP_ORIGIN: "https://zahrajnoty.cz",
+    ACCOUNT_LIMIT: "10",
+    MAIL_DAILY_LIMIT: "40",
     IP_DAILY_LIMIT: "10",
     TOTAL_DAILY_LIMIT: "30",
     TOTAL_MONTHLY_LIMIT: "125",
@@ -182,6 +187,53 @@ describe("reading without an invite", () => {
     (await worker.fetch(req("/api/me", { headers: id ? { "X-Visitor": id } : {} }), e)).json();
 
   afterEach(() => vi.unstubAllGlobals());
+
+  describe("with an account", () => {
+    const SITE = "https://zahrajnoty.cz";
+    const signedIn = (over: Partial<Env> = {}) => {
+      const { db, sql } = database();
+      sql.exec("INSERT INTO users VALUES ('u', 'a@example.org', NULL, 1)");
+      sql.prepare("INSERT INTO sessions VALUES (?, 'u', 9999999999)").run(createHash("sha256").update("t:secret").digest("base64url"));
+      return env({ abc123: "Jana" }, "2", { ALLOWED_ORIGINS: `${SITE},https://other.example`, DB: db, SESSION_SECRET: "secret", ACCOUNT_LIMIT: "2", ...over });
+    };
+    const headers = { Origin: SITE, Cookie: "__Host-session=t", "X-Visitor": ANNA, "X-Turnstile": "human" };
+    const readAs = (e: Env) =>
+      worker.fetch(req("/api/recognize", { method: "POST", headers, body: JSON.stringify({ image: "data:image/jpeg;base64,AAAA" }) }), e);
+    const meAs = async (e: Env, h: Record<string, string>) => (await worker.fetch(req("/api/me", { headers: h }), e)).json();
+
+    it("counts the account's songs, apart from the browser's", async () => {
+      stubServices();
+      const e = signedIn();
+      expect(await meAs(e, headers)).toEqual({ account: true, remaining: 2, siteKey: "site-key" });
+      expect(await (await readAs(e)).json()).toMatchObject({ remaining: 1 });
+      expect((await readAs(e)).status).toBe(200);
+      expect((await readAs(e)).status).toBe(402);
+      expect(await me(e, ANNA)).toMatchObject({ remaining: 3 });
+    });
+
+    it("trusts the cookie only from the site itself, and prefers an invite", async () => {
+      const e = signedIn();
+      expect(await meAs(e, { ...headers, Origin: "https://other.example" })).not.toHaveProperty("account");
+      expect(await meAs(e, { ...headers, Authorization: "Bearer abc123" })).toEqual({ name: "Jana", remaining: 2 });
+      const allows = async (origin: string) =>
+        (await worker.fetch(req("/api/me", { headers: { Origin: origin } }), e)).headers.get("Access-Control-Allow-Credentials");
+      expect(await allows(SITE)).toBe("true");
+      expect(await allows("https://other.example")).toBeNull();
+    });
+
+    it("sends sign-in mails only from the site and to people", async () => {
+      stubServices();
+      const e = signedIn({ RESEND_API_KEY: "key" });
+      const ask = (over: Record<string, string>) =>
+        worker.fetch(req("/api/auth/magic-link", { method: "POST", headers: { ...headers, ...over }, body: JSON.stringify({ email: "a@example.org" }) }), e);
+      expect((await ask({ Origin: "https://other.example" })).status).toBe(403);
+      expect(await (await ask({ "X-Turnstile": "robot" })).json()).toEqual({ error: "robot_check" });
+      const res = await ask({});
+      expect(res.status).toBe(200);
+      expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(res.headers.get("Access-Control-Allow-Origin")).toBe(SITE);
+    });
+  });
 
   it("offers the free songs to a newcomer", async () => {
     expect(await me(env())).toEqual({ remaining: 3, siteKey: "site-key" });

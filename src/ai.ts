@@ -20,11 +20,13 @@ export interface AiAccess {
   /** Person the invite code belongs to; missing without a code. */
   name?: string;
   remaining: number;
+  /** The songs are counted for a signed-in person. */
+  account?: boolean;
   /** Turnstile key; only visitors without a code need it. */
   siteKey?: string;
 }
 
-const API = (import.meta.env.VITE_AI_API_URL as string | undefined)?.replace(/\/$/, "") ?? "";
+export const API = (import.meta.env.VITE_AI_API_URL as string | undefined)?.replace(/\/$/, "") ?? "";
 const STORAGE_KEY = "aiCode";
 /** A code from an invite link that the server has not confirmed yet. */
 const NEW_CODE_KEY = "aiCodeNew";
@@ -111,14 +113,20 @@ export class AiError extends Error {
   }
 }
 
-async function call<T>(path: string, headers: Record<string, string>, init: RequestInit = {}, timeoutMs = TIMEOUT_MS): Promise<T> {
+/** Calls the Worker, with the session cookie where accounts are on. */
+export async function call<T>(path: string, headers: Record<string, string>, init: RequestInit = {}, timeoutMs = TIMEOUT_MS): Promise<T> {
   if (!API) throw new AiError("offline", "VITE_AI_API_URL is not set");
   let res: Response;
   // AbortSignal.timeout is missing on iOS 15, where older iPhones end.
   const timeout = new AbortController();
   window.setTimeout(() => timeout.abort(), timeoutMs);
   try {
-    res = await fetch(`${API}${path}`, { ...init, headers, signal: timeout.signal });
+    res = await fetch(`${API}${path}`, {
+      ...init,
+      ...(import.meta.env.VITE_AUTH_ENABLED === "true" ? { credentials: "include" as const } : {}),
+      headers,
+      signal: timeout.signal,
+    });
   } catch (err) {
     throw new AiError("offline", String(err));
   }

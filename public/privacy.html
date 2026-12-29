@@ -71,7 +71,7 @@
 
       <article id="cs" lang="cs">
         <h1>Ochrana osobních údajů</h1>
-        <p class="muted">Platí od 28. 12. 2026.</p>
+        <p class="muted">Platí od 29. 12. 2026.</p>
 
         <h2>Kdo za aplikací stojí</h2>
         <p>
@@ -125,13 +125,33 @@
         </p>
         <p>Účel: dodržet limity a zabránit zneužití. Právní základ: oprávněný zájem (čl. 6 odst. 1 písm. f GDPR).</p>
 
+        <h2>Volitelný účet</h2>
+        <p>Účet nepotřebuješ. Když se přihlásíš, server aplikace u Cloudflare uloží v databázi v EU:</p>
+        <ul>
+          <li><strong>e-mail</strong>, datum založení účtu a při přihlášení přes Google i tvoje číslo účtu Google, dokud účet nezrušíš,</li>
+          <li><strong>přihlášení</strong>: otisk náhodného klíče, platí 30 dní, a otisk jednorázového odkazu z e-mailu, platí 15 minut. Prošlé záznamy se mažou při dalších žádostech o odkaz,</li>
+          <li><strong>počet přečtených písniček</strong>: smaže se 365 dní po posledním čtení,</li>
+          <li><strong>počet žádostí o odkaz</strong> podle otisku IP adresy a e-mailu, počítá se po 15 minutách.</li>
+        </ul>
+        <p>
+          E-maily s odkazem a uvítáním doručuje <a href="https://resend.com/legal/privacy-policy">Resend</a> (USA), dostane tvou adresu a text zprávy.
+          Že nejsi robot, ověří před odesláním Cloudflare Turnstile. Když zvolíš Google, ověří tě
+          <a href="https://policies.google.com/privacy">Google</a> a předá aplikaci jen e-mail a číslo účtu.
+          Předání do USA se opírá o záruky podle čl. 45 nebo 46 GDPR.
+        </p>
+        <p>
+          Přihlášení drží nezbytná cookie (30 dní), cesta přes Google potřebuje ještě jednu na 10 minut. K ničemu jinému neslouží.
+          O zrušení účtu si napiš na <a href="https://romanzdk.com">romanzdk.com</a>.
+          Účel: vést účet, o který jsi požádal(a) (čl. 6 odst. 1 písm. b GDPR), a chránit ho před zneužitím (oprávněný zájem, čl. 6 odst. 1 písm. f GDPR).
+        </p>
+
         <h2>Sdílení písní</h2>
         <p>Při sdílení odkazem nebo QR kódem se píseň uloží přímo do části adresy za znakem <code>#</code> (<code>#s=…</code>). Na náš server se při sdílení nenahrává. Každý, kdo získá odkaz nebo QR kód, může obsah písně otevřít.</p>
 
         <h2>Co zůstává ve tvém prohlížeči</h2>
         <p>Pro přehrávání offline si aplikace v mezipaměti prohlížeče ukládá své soubory a zvukové ukázky nástrojů.</p>
         <p>
-          Do úložiště prohlížeče (localStorage) aplikace ukládá jazyk, barevný motiv, uložené písně s malým náhledem fotky, náhodné číslo
+          Do úložiště prohlížeče (localStorage) aplikace ukládá údaj, že máš přihlášený účet, jazyk, barevný motiv, uložené písně s malým náhledem fotky, náhodné číslo
           pro počítání písniček, kód pozvánky a to, že jsi klikl(a) na „Chci další“. Na server aplikace jde jen náhodné číslo
           nebo kód pozvánky. Vymazáním dat webu v prohlížeči smažeš, co je uložené v něm; počty na serveru se smažou samy po dobách
           uvedených výše, nebo dřív, když mi napíšeš (pošli i náhodné číslo, <code>visitorId</code> v úložišti prohlížeče, jinak je nenajdu).
@@ -153,7 +173,7 @@
 
       <article id="en" lang="en">
         <h2>Privacy</h2>
-        <p class="muted">Effective 28 December 2026.</p>
+        <p class="muted">Effective 29 December 2026.</p>
 
         <h3>Who runs the app</h3>
         <p>
@@ -205,6 +225,26 @@
         </p>
         <p>Purpose: keeping the limits and preventing abuse. Legal basis: legitimate interest (GDPR Art. 6(1)(f)).</p>
 
+        <h3>Optional account</h3>
+        <p>You do not need an account. If you sign in, the app's server at Cloudflare stores in a database in the EU:</p>
+        <ul>
+          <li><strong>your e-mail</strong>, the date the account was created and, if you sign in with Google, your Google account number, until you close the account,</li>
+          <li><strong>sign-ins</strong>: a fingerprint of a random key, valid for 30 days, and a fingerprint of the one-time link from the e-mail, valid for 15 minutes. Expired records are deleted when further links are requested,</li>
+          <li><strong>the number of songs read</strong>: deleted 365 days after the last reading,</li>
+          <li><strong>the number of requested links</strong> by a fingerprint of the IP address and e-mail, counted per 15 minutes.</li>
+        </ul>
+        <p>
+          The e-mails with the link and the welcome are delivered by <a href="https://resend.com/legal/privacy-policy">Resend</a> (USA), which gets your address and the text.
+          Cloudflare Turnstile checks that you are not a robot before sending. If you choose Google,
+          <a href="https://policies.google.com/privacy">Google</a> verifies you and passes on only your e-mail and account number.
+          The transfer to the USA relies on safeguards under GDPR Art. 45 or 46.
+        </p>
+        <p>
+          An essential cookie keeps you signed in (30 days); signing in with Google needs one more for 10 minutes. They serve nothing else.
+          To close the account, write via <a href="https://romanzdk.com">romanzdk.com</a>.
+          Purpose: keeping the account you asked for (GDPR Art. 6(1)(b)) and protecting it from abuse (legitimate interest, Art. 6(1)(f)).
+        </p>
+
         <h3>Sharing songs</h3>
         <p>Sharing a link or QR code encodes the song directly in the URL fragment (<code>#s=…</code>). Sharing does not upload the song to our server. Anyone with the link or QR code can open the song and see its contents.</p>
 
@@ -212,7 +252,7 @@
         <p>For offline playback, the app stores its files and instrument samples in your browser’s cache.</p>
         <p>
           The app keeps your language, colour theme, saved songs with a small thumbnail of the photo, the random number for counting songs, the
-          invite code and whether you clicked “I want more” in browser storage (localStorage). Only the random number or the
+          invite code, whether you are signed in and whether you clicked “I want more” in browser storage (localStorage). Only the random number or the
           invite code goes to the app's server. Clearing the site data deletes what is in your browser; the counts on the server are
           deleted after the periods above, or sooner if you write to me (include the random number, <code>visitorId</code> in browser
           storage, otherwise I cannot find them).

@@ -1,3 +1,4 @@
+import { ACCOUNTS, setupAccount } from "./account";
 import { setupPwa } from "./pwa";
 import { folkSongs } from "./folk-songs";
 import "./style.css";
@@ -35,6 +36,8 @@ const els = {
   turnstile: $("turnstile"),
   aiRemaining: $("ai-remaining"),
   more: $("more"),
+  moreText: $("more-text"),
+  moreSignIn: $<HTMLButtonElement>("more-sign-in"),
   moreButton: $<HTMLButtonElement>("more-button"),
   moreThanks: $("more-thanks"),
   aiBox: $("ai-box"),
@@ -212,12 +215,16 @@ function renderAi(): void {
   els.pageCount.textContent = t("pages.count", { n: state.pages.length });
   if (state.completed.length && !state.busy) els.pageCount.textContent += " " + t("pages.retry", { n: state.completed.length });
   els.more.hidden = !usedUp;
-  els.moreButton.hidden = wantsMore;
-  els.moreThanks.textContent = wantsMore ? t("more.thanks") : "";
+  const canSignIn = ACCOUNTS && !access?.account;
+  els.moreText.textContent = t(canSignIn ? "more.signIn" : access?.account ? "more.offerAccount" : "more.offer");
+  els.moreSignIn.hidden = !canSignIn;
+  els.moreButton.hidden = canSignIn || wantsMore;
+  els.moreThanks.textContent = !canSignIn && wantsMore ? t("more.thanks") : "";
   els.aiRemaining.hidden = !access || usedUp;
   if (access) {
     els.aiRemaining.textContent = code
       ? t("ai.remainingInvite", { name: access.name ?? "", n: access.remaining })
+      : access.account ? t("ai.remainingAccount", { n: access.remaining })
       : t("ai.remainingFree", { n: access.remaining });
   }
   els.aiInvite.hidden = Boolean(code);
@@ -1008,3 +1015,6 @@ function openShare() {
 }
 window.addEventListener("hashchange", openShare);
 openShare();
+
+const openAccount = setupAccount(refreshAccess);
+els.moreSignIn.addEventListener("click", openAccount);
