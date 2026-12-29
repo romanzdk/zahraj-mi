@@ -15,7 +15,7 @@ Platby jsou vypnuté (`PAYMENTS_ENABLED = "false"`). Účty, e-maily i databáze
    npx wrangler secret put STRIPE_PRICE_SUB_SCHOOL_YEARLY
    ```
 
-5. Zkontroluj, že se ceny vyplatí. Jedno čtení stojí podle měření 0,03–0,08 USD (viz `worker/wrangler.toml`). Balíček to s rezervou pokryje, ale předplatné při plném využití ne: Učitelka může přečíst až 300 stránek měsíčně, Celá MŠ až 10 950 ročně.
+5. Zkontroluj, že se ceny vyplatí. Jedno čtení stojí podle měření 0,03–0,08 USD (viz `worker/wrangler.toml`). Balíček to s rezervou pokryje. Předplatné Učitelka i Celá MŠ má 60 stránek za měsíc, při plném využití tedy nejvýš asi 4,80 USD měsíčně. Limity jsou v `worker/src/pricing.ts`.
 6. Platící mají vlastní limity `PAID_DAILY_LIMIT` (100) a `PAID_MONTHLY_LIMIT` (1000 čtení dohromady, nejvýš asi 80 USD), oddělené od 30 čtení denně a 125 měsíčně pro ostatní. Zvyš podle nich měsíční limit klíče u OpenRouteru. Když se limit naplní, přijde ti e-mail.
 7. Přepni `PAYMENTS_ENABLED` v sekci vars na `"true"` a nasaď Worker. Pak nastav v GitHub Actions proměnnou `VITE_PAYMENTS_ENABLED=true` a sestav web. Náhled s atrapami služeb:
 

@@ -171,17 +171,17 @@ test.describe("while selling", () => {
     expect(orders.map((o) => o.path)).toEqual(["billing/portal"]);
   });
 
-  test("offers more songs when the free ones are used, and tomorrow to a subscriber", async ({ page }) => {
-    const access = { remaining: 0, daily: false };
+  test("offers more songs when the free ones are used, and next month to a subscriber", async ({ page }) => {
+    const access = { remaining: 0, subscribed: false };
     await signedIn(page, {}, access);
     await page.goto("./");
     await expect(page.locator("#more-text")).toContainText("Další si můžeš koupit");
     await expect(page.locator("#more-button")).toBeHidden();
     await page.locator("#more-sign-in").click();
     await expect(page.locator("#account-offers button")).toHaveCount(3);
-    access.daily = true;
+    access.subscribed = true;
     await page.reload();
-    await expect(page.locator("#more-text")).toContainText("Zítra budou nové");
+    await expect(page.locator("#more-text")).toContainText("Nové přibudou s dalším měsícem");
     await expect(page.locator("#more-sign-in")).toBeHidden();
     await expect(page.locator("#more-button")).toBeHidden();
   });

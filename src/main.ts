@@ -217,19 +217,19 @@ function renderAi(): void {
   if (state.completed.length && !state.busy) els.pageCount.textContent += " " + t("pages.retry", { n: state.completed.length });
   els.more.hidden = !usedUp;
   const canSignIn = ACCOUNTS && !access?.account;
-  const canBuy = PAYMENTS && !!access?.account && !access.daily;
-  els.moreText.textContent = t(canSignIn ? "more.signIn" : access?.daily ? "more.tomorrow" : canBuy ? "more.buy" : access?.account ? "more.offerAccount" : "more.offer");
+  const canBuy = PAYMENTS && !!access?.account && !access.subscribed;
+  els.moreText.textContent = t(canSignIn ? "more.signIn" : access?.subscribed ? "more.nextMonth" : canBuy ? "more.buy" : access?.account ? "more.offerAccount" : "more.offer");
   els.moreSignIn.hidden = !canSignIn && !canBuy;
   els.moreSignIn.dataset.i18n = canBuy ? "more.choose" : "account.signIn";
   els.moreSignIn.textContent = t(canBuy ? "more.choose" : "account.signIn");
-  const asksInterest = !canSignIn && !canBuy && !access?.daily;
+  const asksInterest = !canSignIn && !canBuy && !access?.subscribed;
   els.moreButton.hidden = !asksInterest || wantsMore;
   els.moreThanks.textContent = asksInterest && wantsMore ? t("more.thanks") : "";
   els.aiRemaining.hidden = !access || usedUp;
   if (access) {
     els.aiRemaining.textContent = code
       ? t("ai.remainingInvite", { name: access.name ?? "", n: access.remaining })
-      : access.daily ? t("ai.remainingDaily", { n: access.remaining })
+      : access.subscribed ? t("ai.remainingPlan", { n: access.remaining })
       : access.account ? t("ai.remainingAccount", { n: access.remaining })
       : t("ai.remainingFree", { n: access.remaining });
   }

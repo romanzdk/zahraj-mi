@@ -37,7 +37,7 @@ export interface AiAccess {
   /** The songs are counted for a signed-in person. */
   account?: boolean;
   /** `remaining` is for today, from a subscription. */
-  daily?: boolean;
+  subscribed?: boolean;
   /** Turnstile key; only visitors without a code need it. */
   siteKey?: string;
 }

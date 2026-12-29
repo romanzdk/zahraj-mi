@@ -251,8 +251,8 @@ describe("reading without an invite", () => {
       order("ZN-2", "pack_20", 5, null);
       order("ZN-3", "sub_school_yearly", 0, "sub");
       sql.exec("UPDATE users SET subscription_id = 'sub', plan = 'sub_school_yearly', subscription_status = 'active', subscription_period_end = 9999999999");
-      expect(await meAs(e, headers)).toMatchObject({ daily: true, remaining: 30 });
-      for (let i = 0; i < 30; i++) expect((await readAs(e)).status).toBe(200);
+      expect(await meAs(e, headers)).toMatchObject({ subscribed: true, remaining: 60 });
+      for (let i = 0; i < 60; i++) expect((await readAs(e)).status).toBe(200);
       const over = await readAs(e);
       expect([over.status, await over.json()]).toEqual([429, { error: "plan_limit" }]);
       expect(credits()).toBe(5);

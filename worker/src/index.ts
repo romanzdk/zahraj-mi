@@ -5,7 +5,7 @@ import { NoNotesError } from "./melody.ts";
 import { network } from "./network.ts";
 import { BudgetError, recognizeWithModel, TooLongError, type Spent } from "./openrouter.ts";
 import { catchUp, packBalance, reserve, tellOwner } from "./orders.ts";
-import { tiers, type SubscriptionPlan } from "./pricing.ts";
+import { subscriptionMonth, tiers, type SubscriptionPlan } from "./pricing.ts";
 
 export interface Env extends AccountEnv {
   OPENROUTER_API_KEY: string;
@@ -162,11 +162,11 @@ const accountCounter = (env: Env, id: string): Counter => ({
   status: 402,
 });
 
-const subscriptionCounter = (id: string, plan: SubscriptionPlan): Counter => ({
+const subscriptionCounter = (id: string, plan: SubscriptionPlan, end: number): Counter => ({
   name: `subscription:${id}`,
-  period: today(),
-  limit: tiers[plan].daily,
-  keepDays: 3,
+  period: subscriptionMonth(end),
+  limit: tiers[plan].monthly,
+  keepDays: 62,
   error: "plan_limit",
   status: 429,
 });
@@ -262,7 +262,7 @@ export default {
     // Songs from a pack wait until the account's free ones are used, and rest during a subscription.
     const pack = user && !plan && money && money.songs > 0 ? user.id : null;
     const person = code ? inviteCounter(env, code)
-      : user && plan ? subscriptionCounter(user.id, plan)
+      : user && plan ? subscriptionCounter(user.id, plan, money.subscription_period_end!)
       : user ? accountCounter(env, user.id)
       : visitor ? visitorCounter(env, visitor) : null;
 
@@ -270,7 +270,7 @@ export default {
 
     if (request.method === "GET" && path === "/api/me") {
       if (code) return json({ name, remaining: await remaining(env, person!) });
-      return json({ remaining: person ? await left(person) : Number(env.FREE_LIMIT), siteKey: env.TURNSTILE_SITE_KEY, ...(user ? { account: true } : {}), ...(plan ? { daily: true } : {}) });
+      return json({ remaining: person ? await left(person) : Number(env.FREE_LIMIT), siteKey: env.TURNSTILE_SITE_KEY, ...(user ? { account: true } : {}), ...(plan ? { subscribed: true } : {}) });
     }
 
     if (request.method === "POST" && path === "/api/recognize") {
