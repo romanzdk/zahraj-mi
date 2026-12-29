@@ -1,3 +1,4 @@
+import { balance } from "./vouchers.ts";
 import { isAdmin } from "./admin.ts";
 import { magicLink, send, welcome, type Lang } from "./email-templates.ts";
 import { network } from "./network.ts";
@@ -208,7 +209,7 @@ export async function auth(request: Request, env: AccountEnv): Promise<Response>
   switch (`${request.method} ${url.pathname}`) {
     case "GET /api/auth/me": {
       const user = await currentUser(request, env);
-      return user ? Response.json({ email: user.email, ...(isAdmin(env, user) ? { admin: true } : {}) }) : error("unauthorized", 401);
+      return user ? Response.json({ email: user.email, bonusSongs: await balance(env.DB, user.id), ...(isAdmin(env, user) ? { admin: true } : {}) }) : error("unauthorized", 401);
     }
     case "POST /api/auth/logout": {
       const token = readCookie(request, "session");

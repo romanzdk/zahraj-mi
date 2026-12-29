@@ -91,6 +91,7 @@
         <h2 id="account-title" tabindex="-1" data-i18n="account.title"></h2>
         <button type="button" class="btn small" id="account-close" data-i18n="dialog.close"></button>
       </div>
+      <p id="account-voucher-hint" hidden data-i18n="voucher.login"></p>
       <form id="account-login">
         <p data-i18n="account.intro"></p>
         <button type="button" class="btn" id="account-google" data-i18n="account.google"></button>
@@ -113,6 +114,12 @@
       <div id="account-details" hidden>
         <p><span data-i18n="account.signedInAs"></span> <strong id="account-user"></strong></p>
         <p class="muted" data-i18n="account.localSongs"></p>
+        <p id="account-bonus" hidden><span data-i18n="voucher.balance"></span> <strong id="account-count"></strong></p>
+        <form id="account-voucher">
+          <label for="account-code" data-i18n="voucher.code"></label>
+          <input id="account-code" placeholder="ABCD-EFGH-JKMN" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="32" required />
+          <button type="submit" class="btn primary" data-i18n="voucher.redeem"></button>
+        </form>
         <p id="account-admin" hidden><a class="underlined" href="prehled.html" data-i18n="account.admin"></a></p>
         <button type="button" class="btn" id="account-logout" data-i18n="ai.logout"></button>
       </div>
