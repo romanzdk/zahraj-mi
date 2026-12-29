@@ -22,7 +22,7 @@ Before opening a pull request:
 ```bash
 npm run typecheck
 npm test
-VITE_AI_API_URL=https://ai.invalid npm run build && npm run test:e2e
+VITE_AI_API_URL=https://ai.invalid VITE_AUTH_ENABLED=true npm run build && npm run test:e2e
 ```
 
 Keep changes small and focused, add a unit test for logic changes, and describe in the PR what you checked.
