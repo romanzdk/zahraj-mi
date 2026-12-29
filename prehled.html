@@ -17,6 +17,24 @@
   <section><h2>Čtení za 30 dní</h2><p id="sums"></p><div class="scroll" id="days"></div>
     <p class="hint">Ukládá se od 29. 12. 2026. Den začíná podle světového času, v Česku v 1 hodinu (v létě ve 2).</p></section>
   <section><h2>Účty</h2><p id="accounts-sum"></p><div class="scroll" id="accounts"></div></section>
+  <section><h2>Poukazy</h2>
+    <form id="batch">
+      <label>Písniček na poukaz<input type="number" name="songs" value="10" min="1" max="1000000" required /></label>
+      <label>Počet poukazů<input type="number" name="count" value="1" min="1" max="100" required /></label>
+      <label>Platnost ve dnech<input type="number" name="expiresInDays" value="180" min="1" max="3650" required /></label>
+      <label>Poznámka<input name="note" maxlength="120" placeholder="Sbor ZUŠ" /></label>
+      <button type="submit">Vytvořit</button>
+    </form>
+    <p id="voucher-status" role="status"></p>
+    <div id="generated" hidden>
+      <textarea id="codes" aria-label="Nové poukazy" readonly rows="4"></textarea>
+      <button id="copy-codes">Kopírovat kódy</button>
+      <button id="copy-links">Kopírovat odkazy</button>
+    </div>
+    <details><summary>Poslední dávky</summary><div class="scroll" id="batches"></div></details>
+    <details><summary>Posledních 100 poukazů</summary><div class="scroll" id="vouchers"></div></details>
+    <details><summary>Poslední uplatnění</summary><div class="scroll" id="redeemed"></div></details>
+  </section>
   <section><h2>Pozvánky</h2><div class="scroll" id="invites"></div></section>
 </div>
 </main><script type="module" src="/src/admin.ts"></script></body>

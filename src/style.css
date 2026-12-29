@@ -1072,7 +1072,8 @@ dialog::backdrop {
 .account-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 #account-title { margin: 0; outline: none; }
 #account label { display: block; font-weight: 600; }
-#account-email {
+#account-voucher { margin-bottom: 1rem; }
+#account-email, #account-code {
   width: 100%;
   margin-block: 6px 12px;
   padding: 12px;

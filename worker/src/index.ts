@@ -1,5 +1,6 @@
 import { DurableObject, waitUntil } from "cloudflare:workers";
-import { isAdmin, overview } from "./admin.ts";
+import { balance, redeem, refund, spend } from "./vouchers.ts";
+import { adminVouchers, isAdmin, overview } from "./admin.ts";
 import { auth, currentUser, type AccountEnv } from "./auth.ts";
 import { NoNotesError } from "./melody.ts";
 import { network } from "./network.ts";
@@ -79,16 +80,34 @@ const BAD_PHOTO = 1 / 3;
 /** Counts readings in one period (a day, a month or "ever"). Calls to one object run one at a time and storage.kv is
  * synchronous, so parallel requests cannot all pass the check before one of them counts (KV is eventually consistent). */
 export class DailyUsage extends DurableObject {
+  // Reserve before looking up a code so concurrent guesses also count.
+  voucherAttempt(id: string): boolean {
+    const now = Date.now();
+    const attempts = this.attempts().filter(a => a.time > now - 3_600_000);
+    if (attempts.length >= 10) return false;
+    this.ctx.storage.kv.put("attempts", [...attempts, { id, time: now }]);
+    void this.ctx.storage.setAlarm(now + DAY_MS);
+    return true;
+  }
+
+  voucherSuccess(id: string): void {
+    this.ctx.storage.kv.put("attempts", this.attempts().filter(a => a.id !== id));
+  }
+
+  private attempts() {
+    return this.ctx.storage.kv.get<{ id: string; time: number }[]>("attempts") ?? [];
+  }
+
   private used(period: string): number {
     const u = this.ctx.storage.kv.get<{ period: string; used: number }>("usage");
     return u?.period === period ? u.used : 0;
   }
 
   /** Gives a badly readable photo back, but never two in a row, or bad photos would be read for free forever. */
-  retake(period: string, badPhoto: boolean): boolean {
+  retake(period: string, badPhoto: boolean, bonus = false): boolean {
     const free = badPhoto && !this.ctx.storage.kv.get<boolean>("retake");
     this.ctx.storage.kv.put("retake", free);
-    if (free) this.giveBack(period);
+    if (free && !bonus) this.giveBack(period);
     return free;
   }
 
@@ -229,7 +248,12 @@ export default {
         return json({ error: "robot_check" }, 403);
       }
       try {
-        const res = await auth(request, env);
+        let res: Response;
+        if (path === "/api/auth/voucher" && request.method === "POST") {
+          const user = await currentUser(request, env);
+          if (!user) return json({ error: "unauthorized" }, 401);
+          res = await redeem(request, env, user.id);
+        } else res = await auth(request, env);
         const headers = new Headers(res.headers);
         for (const [k, v] of Object.entries(cors)) headers.set(k, v);
         headers.set("Cache-Control", "private, no-store");
@@ -240,13 +264,18 @@ export default {
       }
     }
 
-    if (request.method === "GET" && path === "/api/admin") {
+    const vouchers = path === "/api/admin/vouchers" && ["GET", "POST"].includes(request.method);
+    if (vouchers || (request.method === "GET" && path === "/api/admin")) {
       const user = trusted ? await currentUser(request, env) : null;
       if (!isAdmin(env, user)) return json({ error: "forbidden" }, 403);
+      cors["Cache-Control"] = "private, no-store";
+      if (vouchers) {
+        const data = await adminVouchers(request, env.DB!);
+        return data ? json(data) : json({ error: "invalid_batch" }, 400);
+      }
       const used = async (c: Counter) => c.limit - (await remaining(env, c));
       const totals = await Promise.all(totalCounters(env).map(async (c) => ({ id: c.name, used: await used(c), limit: c.limit })));
       const data = await overview(env, totals, (id) => used(accountCounter(env, id)), (c) => used(inviteCounter(env, c)));
-      cors["Cache-Control"] = "private, no-store";
       return json(data);
     }
 
@@ -260,14 +289,17 @@ export default {
       : user ? accountCounter(env, user.id)
       : visitor ? visitorCounter(env, visitor) : null;
 
+    const songsLeft = async (counter: Counter) =>
+      (await remaining(env, counter)) + (user ? await balance(env.DB!, user.id) : 0);
+
     if (request.method === "GET" && path === "/api/me") {
       if (code) return json({ name, remaining: await remaining(env, person!) });
-      return json({ remaining: person ? await remaining(env, person) : Number(env.FREE_LIMIT), siteKey: env.TURNSTILE_SITE_KEY, ...(user ? { account: true } : {}) });
+      return json({ remaining: person ? await songsLeft(person) : Number(env.FREE_LIMIT), siteKey: env.TURNSTILE_SITE_KEY, ...(user ? { account: true } : {}) });
     }
 
     if (request.method === "POST" && path === "/api/recognize") {
       if (!person) return json({ error: "bad_visitor" }, 400);
-      if ((await remaining(env, person)) <= 0) return json({ error: person.error }, person.status);
+      if ((await songsLeft(person)) <= 0) return json({ error: person.error }, person.status);
       // The size and the robot check come before the body, because big ones could use up the memory shared with other readings.
       const size = Number(request.headers.get("Content-Length"));
       if (!(size > 0 && size <= MAX_BODY_BYTES)) return json({ error: "bad_image" }, 413);
@@ -280,7 +312,16 @@ export default {
       const count = (outcome: string, cost?: number) => {
         if (env.DB) waitUntil(record(env.DB, today(), who, outcome, cost));
       };
-      const full = await takeAll(env, [person, ...(code ? [] : [await ipCounter(env, request)]), ...totalCounters(env)]);
+      const caps = [...(code ? [] : [await ipCounter(env, request)]), ...totalCounters(env)];
+      let full = await takeAll(env, [person, ...caps]);
+      const bonus = full === person && user && await spend(env.DB!, user.id);
+      if (bonus) {
+        try {
+          full = await takeAll(env, caps);
+        } finally {
+          if (full) await refund(env.DB!, user.id);
+        }
+      }
       if (full) {
         console.log(JSON.stringify({ limit: full.name.startsWith("all:") ? full.name : full.error }));
         count(full.error);
@@ -290,7 +331,8 @@ export default {
       const giveBack = async () => {
         if (settled) return;
         settled = true;
-        await usage(env, person).giveBack(person.period);
+        if (bonus) await refund(env.DB!, user.id);
+        else await usage(env, person).giveBack(person.period);
       };
       // A phone that locks or loses signal ends the request, and the code after the model call may never run.
       request.signal.addEventListener("abort", () => waitUntil(giveBack()));
@@ -317,10 +359,11 @@ export default {
         settled = true;
         const { measures } = result.melody;
         const guessed = measures.filter((m) => m.uncertain).length;
-        const retake = !left && (await usage(env, person).retake(person.period, guessed >= measures.length * BAD_PHOTO));
+        const retake = !left && (await usage(env, person).retake(person.period, guessed >= measures.length * BAD_PHOTO, !!bonus));
+        if (retake && bonus) await refund(env.DB!, user.id);
         log({ measures: measures.length, guessed, retake });
         count(left ? "left" : retake ? "retake" : "read", costOf(spent));
-        return json({ ...result, retake, remaining: await remaining(env, person) });
+        return json({ ...result, retake, remaining: await songsLeft(person) });
       } catch (err) {
         await giveBack();
         log({ error: String(err) });

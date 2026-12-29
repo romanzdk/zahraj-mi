@@ -39,7 +39,9 @@ function usageNamespace(): Env["USAGE"] {
         remaining: async (l: number, p: string) => o.remaining(l, p),
         take: async (l: number, p: string, d: number) => o.take(l, p, d),
         giveBack: async (p: string) => o.giveBack(p),
-        retake: async (p: string, bad: boolean) => o.retake(p, bad),
+        retake: async (p: string, bad: boolean, bonus: boolean) => o.retake(p, bad, bonus),
+        voucherAttempt: async (id: string) => o.voucherAttempt(id),
+        voucherSuccess: async (id: string) => o.voucherSuccess(id),
       };
     },
   } as unknown as Env["USAGE"];
@@ -210,6 +212,82 @@ describe("reading without an invite", () => {
     const readAs = (e: Env) =>
       worker.fetch(req("/api/recognize", { method: "POST", headers, body: JSON.stringify({ image: "data:image/jpeg;base64,AAAA" }) }), e);
     const meAs = async (e: Env, h: Record<string, string>) => (await worker.fetch(req("/api/me", { headers: h }), e)).json();
+
+    const admin = "/api/admin/vouchers";
+    const voucher = "/api/auth/voucher";
+    const post = (e: Env, path: string, body: unknown, over = {}) =>
+      worker.fetch(req(path, { method: "POST", headers: { ...headers, ...over }, body: JSON.stringify(body) }), e);
+    const generate = async (e: Env) => {
+      const result = await post(e, admin, { songs: 2, count: 2 });
+      return (await result.json<{ vouchers: { code: string }[] }>()).vouchers[0].code;
+    };
+    const owner = { ADMIN_EMAIL: "a@example.org" };
+    const account = async (e: Env) => (await worker.fetch(req("/api/auth/me", { headers }), e)).json();
+
+    it("restricts creation and history to the admin, redemption to signed-in users on the site", async () => {
+      const e = signedIn();
+      expect((await post(e, admin, { songs: 2 })).status).toBe(403);
+      expect((await worker.fetch(req(admin, { headers }), e)).status).toBe(403);
+      Object.assign(e, owner);
+      expect((await post(e, admin, { songs: 2 }, { Origin: "https://other.example" })).status).toBe(403);
+      expect((await post(e, admin, { songs: 0 })).status).toBe(400);
+      const code = await generate(e);
+      expect((await post(e, voucher, { code }, { Cookie: "" })).status).toBe(401);
+      expect((await post(e, voucher, { code }, { Origin: "https://other.example" })).status).toBe(403);
+      expect(await (await post(e, voucher, { code })).json()).toEqual({ bonusSongs: 2 });
+      expect((await post(e, voucher, { code })).status).toBe(400);
+      expect(await (await worker.fetch(req(admin, { headers }), e)).json()).toMatchObject({ batches: [{ issued: 2, used: 1 }], redeemed: [{ code }] });
+    });
+
+    it("blocks after ten failed guesses in a rolling hour, excluding successes", async () => {
+      vi.useFakeTimers();
+      try {
+        const e = signedIn(owner);
+        const code = await generate(e);
+        expect((await post(e, voucher, { code })).status).toBe(200);
+        const guesses = await Promise.all(Array.from({ length: 11 }, () => post(e, voucher, { code: "bad" })));
+        expect(guesses.filter(r => r.status === 400)).toHaveLength(10);
+        expect(guesses.filter(r => r.status === 429)).toHaveLength(1);
+        vi.advanceTimersByTime(3600000);
+        expect((await post(e, voucher, { code: "bad" })).status).toBe(400);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("uses free songs before credits and never overspends concurrent reads", async () => {
+      stubServices();
+      const e = signedIn(owner);
+      await post(e, voucher, { code: await generate(e) });
+      expect(await meAs(e, headers)).toMatchObject({ remaining: 4 });
+      await readAs(e);
+      await readAs(e);
+      expect(await account(e)).toMatchObject({ bonusSongs: 2 });
+      expect(await (await readAs(e)).json()).toMatchObject({ remaining: 1 });
+      expect((await Promise.all([readAs(e), readAs(e)])).map(r => r.status).sort()).toEqual([200, 402]);
+      expect(await account(e)).toMatchObject({ bonusSongs: 0 });
+    });
+
+    it.each(["TOTAL_DAILY_LIMIT", "TOTAL_MONTHLY_LIMIT"])("refunds credit when %s is full", async limit => {
+      stubServices();
+      const e = signedIn({ ...owner, ACCOUNT_LIMIT: "0", [limit]: "0" });
+      await post(e, voucher, { code: await generate(e) });
+      expect((await readAs(e)).status).toBe(503);
+      expect(await account(e)).toMatchObject({ bonusSongs: 2 });
+    });
+
+    it("refunds a failed model call and one bad photo without reopening free quota", async () => {
+      const e = signedIn({ ...owner, ACCOUNT_LIMIT: "1" });
+      await post(e, voucher, { code: await generate(e) });
+      stubServices();
+      await readAs(e);
+      stubServices(() => Response.json({ choices: [] }));
+      expect((await readAs(e)).status).toBe(502);
+      stubServices(() => answer(hidden));
+      expect(await (await readAs(e)).json()).toMatchObject({ remaining: 2, retake: true });
+      expect(await (await readAs(e)).json()).toMatchObject({ remaining: 1, retake: false });
+      expect(await account(e)).toMatchObject({ bonusSongs: 1 });
+    });
 
     it("counts the account's songs, apart from the browser's", async () => {
       stubServices();
