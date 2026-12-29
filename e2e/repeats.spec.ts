@@ -23,14 +23,16 @@ async function load(page: Page, content: string): Promise<void> {
   await openMoreSettings(page);
 }
 
-/** Where the highlight stood, one entry per stop, as the order of its places from the left. */
+/** Where the highlight stood, one entry per stop, as the order of its places in the score. */
 async function cursorStops(page: Page): Promise<number[]> {
   await page.evaluate(() => {
     const seen: number[] = [];
     Object.assign(window, { seen });
     const look = () => {
       const cursor = document.querySelector<HTMLElement>("#score img[id^=cursorImg]");
-      const x = cursor && cursor.style.display !== "none" ? Math.round(parseFloat(cursor.style.left)) : NaN;
+      // Lines of the score are far more than 1 px apart, so the top counts first.
+      const x = cursor && cursor.style.display !== "none"
+        ? Math.round(parseFloat(cursor.style.top)) * 10_000 + Math.round(parseFloat(cursor.style.left)) : NaN;
       if (Number.isFinite(x) && x !== seen.at(-1)) seen.push(x);
       requestAnimationFrame(look);
     };
@@ -44,8 +46,9 @@ async function cursorStops(page: Page): Promise<number[]> {
   return seen.map((x) => places.indexOf(x) + 1);
 }
 
-for (const repeats of [true, false]) {
-  test(`the highlight follows the endings with repeats ${repeats ? "on" : "off"}`, async ({ page }) => {
+for (const [repeats, width] of [[true, 1280], [false, 1280], [true, 320]] as const) {
+  test(`the highlight follows the endings with repeats ${repeats ? "on" : "off"} at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
     await load(page, xml);
     await page.locator("#count-in").uncheck();
     await page.locator("#tempo").fill("100");
