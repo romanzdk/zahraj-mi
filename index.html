@@ -91,6 +91,7 @@
         <h2 id="account-title" tabindex="-1" data-i18n="account.title"></h2>
         <button type="button" class="btn small" id="account-close" data-i18n="dialog.close"></button>
       </div>
+      <p id="account-voucher-hint" hidden data-i18n="voucher.login"></p>
       <form id="account-login">
         <p data-i18n="account.intro"></p>
         <button type="button" class="btn" id="account-google" data-i18n="account.google"></button>
@@ -113,6 +114,12 @@
       <div id="account-details" hidden>
         <p><span data-i18n="account.signedInAs"></span> <strong id="account-user"></strong></p>
         <p class="muted" data-i18n="account.localSongs"></p>
+        <p id="account-bonus" hidden><span data-i18n="voucher.balance"></span> <strong id="account-count"></strong></p>
+        <form id="account-voucher">
+          <label for="account-code" data-i18n="voucher.code"></label>
+          <input id="account-code" placeholder="ABCD-EFGH-JKMN" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="32" required />
+          <button type="submit" class="btn primary" data-i18n="voucher.redeem"></button>
+        </form>
         <p id="account-admin" hidden><a class="underlined" href="prehled.html" data-i18n="account.admin"></a></p>
         <p id="account-plan"></p>
         <form id="account-orders" hidden>
@@ -160,6 +167,11 @@
       <section class="hero" aria-labelledby="hero-title">
         <h2 class="hero-title" id="hero-title" data-i18n="hero.title"></h2>
         <p class="hero-lead" data-i18n="hero.lead"></p>
+        <div class="example">
+          <div><img src="./demo/oda-na-radost.png" alt="" /><span data-i18n="hero.photo"></span></div>
+          <span aria-hidden="true">→</span>
+          <div><img src="./demo/oda-na-radost.png" alt="" /><span data-i18n="hero.score"></span></div>
+        </div>
       </section>
 
       <section class="card" id="input-card">

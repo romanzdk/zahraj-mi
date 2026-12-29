@@ -1,7 +1,9 @@
 // Optional sign-in: a link by e-mail or Google. The session is a cookie of the Worker, which scripts cannot read.
+import { countEvent } from "./analytics";
 import { AiError, API, call, checkAccess } from "./ai";
 import { getLang, t, type Key } from "./i18n";
 import { commitment, cost, label, tiers, type PaidPlan, type Plan } from "../worker/src/pricing";
+import { pendingVoucher, voucherLink } from "./vouchers";
 import { humanToken } from "./turnstile";
 
 /** Set where the Worker has its accounts ready and runs on the same site as the page. */
@@ -33,6 +35,8 @@ const HINT_KEY = "signedIn";
 const RESEND_S = 60;
 
 const ERRORS: Partial<Record<string, Key>> = {
+  invalid_voucher: "voucher.invalid",
+  voucher_limit: "voucher.limit",
   offline: "ai.offline",
   robot_check: "ai.robotCheck",
   bad_email: "account.badEmail",
@@ -78,6 +82,8 @@ export function setupAccount(onChange: () => void): () => void {
   const dialog = document.getElementById("account") as HTMLDialogElement;
   const open = get<HTMLButtonElement>("open");
   const email = get<HTMLInputElement>("email");
+  const code = get<HTMLInputElement>("code");
+  code.value = pendingVoucher();
   const resend = get<HTMLButtonElement>("resend");
   const status = get("status");
   const views: Record<View, HTMLElement> = { login: get("login"), sent: get("sent"), confirm: get("confirm"), details: get("details") };
@@ -97,16 +103,24 @@ export function setupAccount(onChange: () => void): () => void {
 
   function show(next: View, message: Key | null = null, isError = false): void {
     view = next;
+    get("voucher-hint").hidden = next !== "login" || !code.value;
     for (const [name, el] of Object.entries(views)) el.hidden = name !== next;
     setText(get("title"), titles[next]);
     setText(status, message);
     status.classList.toggle("error", isError);
   }
 
-  function setUser(user: { email: string; admin?: boolean } | null): void {
+  function showBalance(songs: number) {
+    get("bonus").hidden = !songs;
+    get("count").textContent = String(songs);
+  }
+
+  function setUser(user: { email: string; admin?: boolean; bonusSongs: number } | null): void {
     const changed = signedIn !== (user !== null);
     signedIn = user !== null;
+    if (changed && signedIn) countEvent("prihlaseno");
     remember(signedIn);
+    showBalance(user?.bonusSongs ?? 0);
     setText(open, user ? "account.open" : "account.signIn");
     get("admin").hidden = !user?.admin;
     if (changed) onChange();
@@ -194,7 +208,7 @@ export function setupAccount(onChange: () => void): () => void {
 
   /** Asks the server who is signed in; shows it, or leaves the form as it is. */
   async function refresh(): Promise<void> {
-    const user = await call<{ email: string; admin?: boolean }>("/api/auth/me", {}).catch((err: unknown) => {
+    const user = await call<{ email: string; admin?: boolean; bonusSongs: number }>("/api/auth/me", {}).catch((err: unknown) => {
       if (err instanceof AiError && err.code === "unauthorized") return null;
       throw err;
     });
@@ -242,6 +256,15 @@ export function setupAccount(onChange: () => void): () => void {
 
   /** The end of a sign-in link or of the way through Google; anything else after # is not for us. */
   function readHash(): void {
+    const voucher = voucherLink();
+    if (voucher !== null) {
+      code.value = pendingVoucher(voucher);
+      if (!location.hash.startsWith("#prihlaseni") && location.hash !== "#ucet") {
+        show("login");
+        openDialog();
+        return;
+      }
+    }
     const { hash } = location;
     const link = /^#prihlaseni=([\w-]+)$/.exec(hash);
     const failure = RETURNS[hash];
@@ -283,9 +306,31 @@ export function setupAccount(onChange: () => void): () => void {
       await refresh();
     }),
   );
+  get("voucher").addEventListener("submit", (event) => {
+    event.preventDefault();
+    void run(async () => {
+      const result = await call<{ bonusSongs: number }>("/api/auth/voucher", { "Content-Type": "application/json" }, {
+        method: "POST", body: JSON.stringify({ code: code.value }),
+      }).catch((err: unknown) => {
+        if (err instanceof AiError && err.code === "unauthorized") {
+          pendingVoucher(code.value);
+          setUser(null);
+          show("login");
+          return null;
+        }
+        throw err;
+      });
+      if (!result) return;
+      code.value = pendingVoucher("");
+      showBalance(result.bonusSongs);
+      show("details", "voucher.success");
+      onChange();
+    });
+  });
   const signOut = (path: "logout" | "logout-all") =>
     run(async () => {
       await post(`auth/${path}`);
+      code.value = pendingVoucher("");
       setUser(null);
       show("login", "account.signedOut");
     });

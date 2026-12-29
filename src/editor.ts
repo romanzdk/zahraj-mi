@@ -49,6 +49,10 @@ export class Editor {
     return new DOMParser().parseFromString(this.xml, "application/xml").querySelector("part")!;
   }
 
+  select(index: number) {
+    this.selected = Math.max(0, Math.min(index, this.notes.length - 1));
+  }
+
   get canUndo() { return this.history.length > 0; }
 
   undo() {
@@ -65,7 +69,7 @@ export class Editor {
     if (this.history.length > 50) this.history.shift();
     this.xml = new XMLSerializer().serializeToString(this.part.ownerDocument);
     this.notes = pitches(this.part);
-    this.selected = Math.min(selected, this.notes.length - 1);
+    this.select(selected);
   }
 
   /** A measure somebody corrected is no longer a guess. */

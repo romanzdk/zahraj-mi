@@ -215,6 +215,7 @@ function renderAi(): void {
   els.pageCount.hidden = state.pages.length < 2;
   els.pageCount.textContent = t("pages.count", { n: state.pages.length });
   if (state.completed.length && !state.busy) els.pageCount.textContent += " " + t("pages.retry", { n: state.completed.length });
+  if (usedUp && els.more.hidden) countEvent("limit");
   els.more.hidden = !usedUp;
   const canSignIn = ACCOUNTS && !access?.account;
   const canBuy = PAYMENTS && !!access?.account && !access.subscribed;
@@ -283,11 +284,12 @@ async function activateAi(code: string): Promise<void> {
     $<HTMLDialogElement>("account").close();
     els.aiRemaining.focus();
   } catch (err) {
-    setFormError(err instanceof AiError && err.code === "invalid_code" ? "ai.invalid" : "ai.offline");
+    setFormError(err instanceof AiError ? AI_ERRORS[err.code] ?? "ai.offline" : "ai.offline");
   }
 }
 
 const AI_ERRORS: Partial<Record<string, Key>> = {
+  invite_limit: "ai.inviteLimit",
   daily_limit: "ai.dailyLimit",
   ip_limit: "ai.ipLimit",
   busy: "ai.busy",
@@ -303,6 +305,7 @@ async function readNotes(): Promise<void> {
   const { pages, completed, code } = state;
   if (!pages.length || state.busy) return;
   setBusy(true);
+  countEvent("cteni-zahajeno");
   setStatus("ai.working");
   scrollTo(els.status, "nearest");
   let done = false;
@@ -313,6 +316,7 @@ async function readNotes(): Promise<void> {
     if (!code && access.remaining === 0) throw new AiError("free_used", "no free songs left");
     if (pages.length > 1 && pages.length - completed.length > access.remaining) {
       setBusy(false);
+      countEvent("limit");
       setStatus("pages.insufficient", {}, true);
       return;
     }
@@ -358,6 +362,7 @@ async function readNotes(): Promise<void> {
       state.access = { ...state.access, remaining: 0 };
       setStatus(null);
     } else {
+      countEvent(["daily_limit", "ip_limit", "invite_limit"].includes(reason) ? "limit" : "cteni-selhalo");
       const details = `${String(err)}\n${diagnostics()}`;
       setStatus(AI_ERRORS[reason] ?? "ai.error", {}, true, details);
       console.error(err);
@@ -981,6 +986,14 @@ renderTheme(savedTheme());
 $("silent-hint").hidden = !isIos;
 $("library-ios").hidden = !isIos;
 
+const cameraPrimary = matchMedia("(max-width: 720px), (pointer: coarse)");
+function updatePrimaryAction() {
+  els.cameraInput.closest("label")!.classList.toggle("primary", cameraPrimary.matches);
+  els.fileInput.closest("label")!.classList.toggle("primary", !cameraPrimary.matches);
+}
+cameraPrimary.addEventListener("change", updatePrimaryAction);
+updatePrimaryAction();
+
 applyTranslations();
 setupPwa();
 renderLanguage(getLang());
@@ -994,7 +1007,8 @@ if (state.code) {
   const code = state.code;
   loadAccess().catch((err: unknown) => {
     if (!(err instanceof AiError) || err.code !== "invalid_code") {
-      if (unconfirmed) setStatus("ai.offline", {}, true);
+      if (err instanceof AiError && err.code === "invite_limit") setStatus("ai.inviteLimit", {}, true);
+      else if (unconfirmed) setStatus("ai.offline", {}, true);
       return;
     }
     if (state.code !== code) return;

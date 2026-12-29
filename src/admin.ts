@@ -96,6 +96,7 @@ function show(o: Overview): void {
   get("invites").replaceChildren(table(["Jméno", "Čtení dnes"], o.invites.map((i) => [i.name, `${i.used} z ${i.limit}`]), "Žádná pozvánka."));
   get("status").hidden = true;
   get("overview").hidden = false;
+  setupVouchers();
 }
 
 call<Overview>("/api/admin", {}).then(show, (err: unknown) => {
@@ -105,3 +106,93 @@ call<Overview>("/api/admin", {}).then(show, (err: unknown) => {
       : "Přehled se nepodařilo načíst. Zkus to za chvíli.";
   console.error(err);
 });
+
+interface Voucher {
+  code: string;
+  songs: number;
+  note: string | null;
+  expires_at: number;
+  created_at: number;
+  redeemed_at: number | null;
+}
+
+function setupVouchers() {
+  const path = "/api/admin/vouchers";
+  const form = get("batch") as HTMLFormElement;
+  const submit = form.querySelector("button")!;
+  const status = get("voucher-status");
+  const codes = get("codes") as HTMLTextAreaElement;
+  const day = (seconds: number) => new Date(seconds * 1000).toLocaleDateString("cs-CZ");
+  let revision = 0;
+  let batch: { code: string; link: string }[] = [];
+
+  async function refresh() {
+    const current = ++revision;
+    try {
+      const { batches, vouchers, redeemed } = await call<{
+        batches: (Omit<Voucher, "code" | "redeemed_at"> & { issued: number; used: number })[];
+        vouchers: Voucher[];
+        redeemed: Pick<Voucher, "code" | "songs" | "note" | "redeemed_at">[];
+      }>(path, {});
+      if (current !== revision) return;
+      get("batches").replaceChildren(table(
+        ["Vytvořeno", "Poznámka", "Písničky na poukaz", "Platí do", "Uplatněno"],
+        batches.map(b => [day(b.created_at), b.note ?? "", b.songs, day(b.expires_at), b.used + " z " + b.issued]),
+        "Zatím žádné dávky.",
+      ));
+      get("vouchers").replaceChildren(table(
+        ["Kód", "Písničky", "Poznámka", "Vytvořen", "Platí do", "Uplatněn"],
+        vouchers.map(v => [v.code, v.songs, v.note ?? "", day(v.created_at), day(v.expires_at), v.redeemed_at ? day(v.redeemed_at) : "–"]),
+        "Zatím žádné poukazy.",
+      ));
+      get("redeemed").replaceChildren(table(
+        ["Kód", "Písničky", "Poznámka", "Uplatněn"],
+        redeemed.map(v => [v.code, v.songs, v.note ?? "", day(v.redeemed_at!)]),
+        "Zatím žádná uplatnění.",
+      ));
+    } catch {
+      if (current === revision) status.textContent = "Historii poukazů se nepodařilo načíst.";
+    }
+  }
+
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    submit.disabled = true;
+    get("generated").hidden = true;
+    status.textContent = "Vytvářím poukazy…";
+    const data = new FormData(form);
+    try {
+      const result = await call<{ vouchers: typeof batch }>(path, { "Content-Type": "application/json" }, {
+        method: "POST",
+        body: JSON.stringify({
+          songs: Number(data.get("songs")), count: Number(data.get("count")),
+          expiresInDays: Number(data.get("expiresInDays")), note: data.get("note"),
+        }),
+      });
+      batch = result.vouchers;
+      codes.value = batch.map(v => v.code).join("\n");
+      get("generated").hidden = false;
+      status.textContent = "Vytvořeno poukazů: " + batch.length;
+      await refresh();
+    } catch {
+      status.textContent = "Vytvoření se nepodařilo ověřit. Před dalším pokusem obnov stránku a zkontroluj poslední poukazy.";
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
+  for (const field of ["code", "link"] as const) {
+    get("copy-" + field + "s").addEventListener("click", async () => {
+      codes.value = batch.map(v => v[field]).join("\n");
+      try {
+        await navigator.clipboard.writeText(codes.value);
+        status.textContent = "Zkopírováno.";
+      } catch {
+        codes.select();
+        status.textContent = "Zkopíruj označený text ručně.";
+      }
+    });
+  }
+  void refresh();
+}

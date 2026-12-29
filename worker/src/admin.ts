@@ -1,3 +1,4 @@
+import { createVouchers } from "./vouchers.ts";
 import { mailsToday, type User } from "./auth.ts";
 import type { Env } from "./index.ts";
 import type { DayRow } from "./stats.ts";
@@ -65,4 +66,20 @@ export async function overview(
     accounts: { ...counts, songs: Number(env.ACCOUNT_LIMIT), latest },
     invites: invited,
   };
+}
+
+export async function adminVouchers(request: Request, db: D1Database) {
+  if (request.method === "POST") {
+    const vouchers = await createVouchers(db, await request.json().catch(() => null));
+    return vouchers ? { vouchers } : null;
+  }
+  const batches = await db.prepare(
+    `SELECT created_at, note, songs, expires_at, count(*) AS issued, count(redeemed_at) AS used
+     FROM vouchers GROUP BY batch_id ORDER BY created_at DESC, max(rowid) DESC LIMIT 20`,
+  ).all();
+  const recent = await db.prepare("SELECT * FROM vouchers ORDER BY created_at DESC, rowid DESC LIMIT 100").all();
+  const redeemed = await db.prepare(
+    "SELECT code, songs, note, redeemed_at FROM vouchers WHERE redeemed_at IS NOT NULL ORDER BY redeemed_at DESC LIMIT 20",
+  ).all();
+  return { batches: batches.results, vouchers: recent.results, redeemed: redeemed.results };
 }

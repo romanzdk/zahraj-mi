@@ -1,5 +1,6 @@
 import { DurableObject, waitUntil } from "cloudflare:workers";
-import { isAdmin, overview } from "./admin.ts";
+import { balance, redeem, refund, spend } from "./vouchers.ts";
+import { adminVouchers, isAdmin, overview } from "./admin.ts";
 import { auth, currentUser, type AccountEnv } from "./auth.ts";
 import { activePlan, billing, paymentsOn, wallet } from "./billing.ts";
 import { NoNotesError } from "./melody.ts";
@@ -85,6 +86,24 @@ const BAD_PHOTO = 1 / 3;
 /** Counts readings in one period (a day, a month or "ever"). Calls to one object run one at a time and storage.kv is
  * synchronous, so parallel requests cannot all pass the check before one of them counts (KV is eventually consistent). */
 export class DailyUsage extends DurableObject {
+  // Reserve before looking up a code so concurrent guesses also count.
+  voucherAttempt(id: string): boolean {
+    const now = Date.now();
+    const attempts = this.attempts().filter(a => a.time > now - 3_600_000);
+    if (attempts.length >= 10) return false;
+    this.ctx.storage.kv.put("attempts", [...attempts, { id, time: now }]);
+    void this.ctx.storage.setAlarm(now + DAY_MS);
+    return true;
+  }
+
+  voucherSuccess(id: string): void {
+    this.ctx.storage.kv.put("attempts", this.attempts().filter(a => a.id !== id));
+  }
+
+  private attempts() {
+    return this.ctx.storage.kv.get<{ id: string; time: number }[]>("attempts") ?? [];
+  }
+
   private used(period: string): number {
     const u = this.ctx.storage.kv.get<{ period: string; used: number }>("usage");
     return u?.period === period ? u.used : 0;
@@ -177,7 +196,7 @@ const subscriptionCounter = (id: string, plan: SubscriptionPlan, end: number): C
 
 async function ipCounter(env: Env, request: Request): Promise<Counter> {
   const text = new TextEncoder();
-  const secret = await crypto.subtle.importKey("raw", text.encode(env.TURNSTILE_SECRET_KEY), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const secret = await crypto.subtle.importKey("raw", text.encode(env.TURNSTILE_SECRET_KEY || env.OPENROUTER_API_KEY), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   // Object names stay readable in Cloudflare, so the address itself must not be one.
   const mac = await crypto.subtle.sign("HMAC", secret, text.encode(network(request.headers.get("CF-Connecting-IP") ?? "")));
   const hash = [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -248,7 +267,12 @@ export default {
         return json({ error: "robot_check" }, 403);
       }
       try {
-        const res = await (path.startsWith("/api/auth/") ? auth : billing)(request, env);
+        let res: Response;
+        if (path === "/api/auth/voucher" && request.method === "POST") {
+          const user = await currentUser(request, env);
+          if (!user) return json({ error: "unauthorized" }, 401);
+          res = await redeem(request, env, user.id);
+        } else res = await (path.startsWith("/api/auth/") ? auth : billing)(request, env);
         const headers = new Headers(res.headers);
         for (const [k, v] of Object.entries(cors)) headers.set(k, v);
         headers.set("Cache-Control", "private, no-store");
@@ -259,20 +283,34 @@ export default {
       }
     }
 
-    if (request.method === "GET" && path === "/api/admin") {
+    const vouchers = path === "/api/admin/vouchers" && ["GET", "POST"].includes(request.method);
+    if (vouchers || (request.method === "GET" && path === "/api/admin")) {
       const user = trusted ? await currentUser(request, env) : null;
       if (!isAdmin(env, user)) return json({ error: "forbidden" }, 403);
+      cors["Cache-Control"] = "private, no-store";
+      if (vouchers) {
+        const data = await adminVouchers(request, env.DB!);
+        return data ? json(data) : json({ error: "invalid_batch" }, 400);
+      }
       const used = async (c: Counter) => c.limit - (await remaining(env, c));
       const totals = await Promise.all([...totalCounters(env, false), ...(paymentsOn(env) ? totalCounters(env, true) : [])].map(async (c) => ({ id: c.name, used: await used(c), limit: c.limit })));
       const data = await overview(env, totals, (id) => used(accountCounter(env, id)), (c) => used(inviteCounter(env, c)));
-      cors["Cache-Control"] = "private, no-store";
       return json(data);
     }
 
     const invited = request.headers.has("Authorization");
     const code = bearer(request);
-    const name = code ? await env.KV.get(`code:${code}`) : null;
-    if (invited && (!code || name === null)) return json({ error: "invalid_code" }, 401);
+    let name: string | null = null;
+    if (invited) {
+      const networkKey = (await ipCounter(env, request)).name;
+      const attempts = env.USAGE.get(env.USAGE.idFromName(`guesses:${networkKey}`));
+      const hour = String(Math.floor(Date.now() / 3_600_000));
+      // Reserve before looking up the code so concurrent guesses cannot bypass the limit.
+      if (!(await attempts.take(10, hour, 1))) return json({ error: "invite_limit" }, 429);
+      name = code ? await env.KV.get(`code:${code}`) : null;
+      if (name === null) return json({ error: "invalid_code" }, 401);
+      await attempts.giveBack(hour);
+    }
     const visitor = visitorId(request);
     const user = !code && trusted ? await currentUser(request, env) : null;
     const money = user && paymentsOn(env) ? await wallet(env.DB!, user.id) : null;
@@ -284,7 +322,7 @@ export default {
       : user ? accountCounter(env, user.id)
       : visitor ? visitorCounter(env, visitor) : null;
 
-    const left = async (c: Counter) => (await remaining(env, c)) + (pack ? await packBalance(env.DB!, pack) : 0);
+    const left = async (c: Counter) => (await remaining(env, c)) + (user && !plan ? await balance(env.DB!, user.id) : 0) + (pack ? await packBalance(env.DB!, pack) : 0);
 
     if (request.method === "GET" && path === "/api/me") {
       if (code) return json({ name, remaining: await remaining(env, person!) });
@@ -310,11 +348,19 @@ export default {
         if (env.DB) waitUntil(record(env.DB, today(), who, outcome, cost));
       };
       // One school shares one address, so those who paid are not held back by it.
-      const full = await takeAll(env, [
-        ...(free ? [person] : []),
+      const caps = [
         ...(code || plan || pack ? [] : [await ipCounter(env, request)]),
         ...totalCounters(env, !!(plan || pack)),
-      ]);
+      ];
+      let full = await takeAll(env, free ? [person, ...caps] : caps);
+      const bonus = full === person && user && !plan && await spend(env.DB!, user.id);
+      if (bonus) {
+        try {
+          full = await takeAll(env, caps);
+        } finally {
+          if (full) await refund(env.DB!, user.id);
+        }
+      }
       if (full) {
         await settlePack?.(false);
         const total = /^(all|paid):/.test(full.name);
@@ -330,6 +376,7 @@ export default {
         if (settled) return;
         settled = true;
         if (settlePack) await settlePack(false);
+        else if (bonus) await refund(env.DB!, user.id);
         else await usage(env, person).giveBack(person.period);
       };
       // A phone that locks or loses signal ends the request, and the code after the model call may never run.
@@ -357,7 +404,8 @@ export default {
         settled = true;
         const { measures } = result.melody;
         const guessed = measures.filter((m) => m.uncertain).length;
-        const retake = !gone && (await usage(env, person).retake(settlePack ? null : person.period, guessed >= measures.length * BAD_PHOTO));
+        const retake = !gone && (await usage(env, person).retake(settlePack || bonus ? null : person.period, guessed >= measures.length * BAD_PHOTO));
+        if (retake && bonus) await refund(env.DB!, user.id);
         log({ measures: measures.length, guessed, retake });
         count(gone ? "left" : retake ? "retake" : "read", costOf(spent));
         // The notes are read; a failed count must not take them away. The hold on the song runs out by itself.

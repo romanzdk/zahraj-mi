@@ -144,6 +144,46 @@ footer {
   margin: 4px 0 20px;
 }
 
+.example {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  max-width: 480px;
+  margin-top: 16px;
+  text-align: center;
+  font-size: 0.875rem;
+}
+
+.example img {
+  display: block;
+  width: 100%;
+  height: 56px;
+  object-fit: cover;
+  object-position: left top;
+  background: white;
+  border-radius: 6px;
+  margin-bottom: 6px;
+}
+
+.example > div:first-child img {
+  filter: sepia(0.45) brightness(0.92);
+  transform: rotate(-2deg);
+  box-shadow: var(--shadow);
+}
+
+.example > div:last-child {
+  position: relative;
+}
+
+.example > div:last-child::before {
+  content: "";
+  position: absolute;
+  left: 40%;
+  height: 56px;
+  border-left: 3px solid var(--accent);
+}
+
 .hero-title {
   margin: 0;
   font-size: clamp(1.45rem, 3.2vw, 2rem);
@@ -506,7 +546,7 @@ select:focus-visible {
   border-radius: 12px;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 720px) {
   html {
     scroll-padding-bottom: 84px;
   }
@@ -518,6 +558,10 @@ select:focus-visible {
 
   #player-card > * {
     min-width: 0;
+  }
+
+  #song-title, #shared-banner, #score {
+    order: -1;
   }
 
   /* Sticks to the bottom edge only when it comes last, within reach of the thumb. */
@@ -1072,8 +1116,9 @@ dialog::backdrop {
 .account-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 #account-title { margin: 0; outline: none; }
 #account label { display: block; font-weight: 600; }
+#account-voucher { margin-bottom: 1rem; }
 #account-email { margin-block: 6px 12px; }
-#account-email,
+#account-email, #account-code,
 #account .field {
   width: 100%;
   padding: 12px;

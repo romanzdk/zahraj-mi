@@ -19,7 +19,7 @@ export interface Wallet {
   songs: number;
 }
 
-/** The columns come with migration 0003, so nothing may ask for them while payments are off. */
+/** The columns come with migration 0004, so nothing may ask for them while payments are off. */
 export const paymentsOn = (env: AccountEnv) => env.PAYMENTS_ENABLED === "true" && !!env.DB;
 
 export const wallet = (db: D1Database, user: string) =>

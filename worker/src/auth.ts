@@ -1,3 +1,4 @@
+import { balance } from "./vouchers.ts";
 import { isAdmin } from "./admin.ts";
 import { magicLink, send, welcome, type Lang } from "./email-templates.ts";
 import { network } from "./network.ts";
@@ -13,7 +14,7 @@ export interface AccountEnv {
   APP_ORIGIN: string;
   ACCOUNT_LIMIT: string;
   MAIL_DAILY_LIMIT: string;
-  /** "true" sells; it needs migration 0003 and the STRIPE_ values. */
+  /** "true" sells; it needs migration 0004 and the STRIPE_ values. */
   PAYMENTS_ENABLED?: string;
   STRIPE_SECRET_KEY?: string;
   STRIPE_WEBHOOK_SECRET?: string;
@@ -217,7 +218,7 @@ export async function auth(request: Request, env: AccountEnv): Promise<Response>
   switch (`${request.method} ${url.pathname}`) {
     case "GET /api/auth/me": {
       const user = await currentUser(request, env);
-      return user ? Response.json({ email: user.email, ...(isAdmin(env, user) ? { admin: true } : {}) }) : error("unauthorized", 401);
+      return user ? Response.json({ email: user.email, bonusSongs: await balance(env.DB, user.id), ...(isAdmin(env, user) ? { admin: true } : {}) }) : error("unauthorized", 401);
     }
     case "POST /api/auth/logout": {
       const token = readCookie(request, "session");

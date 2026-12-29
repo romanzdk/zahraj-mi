@@ -84,8 +84,10 @@
           Počet návštěv měří <a href="https://www.goatcounter.com/help/privacy">GoatCounter</a> (provozuje Martin Tournoij, Irsko;
           servery v Německu a Finsku). Neukládá IP adresy ani nic do tvého zařízení (žádné cookies). IP adresu a údaje o prohlížeči
           drží jen v paměti nejvýš 8 hodin, aby poznal opakovanou návštěvu. Uloží jen souhrnná čísla: stránka, prohlížeč, systém,
-          přibližná země, jazyk a šířka obrazovky. Stejně počítá i to, kolikrát se povedlo rozpoznat noty a kolikrát se
-          přehrála melodie (zvlášť ukázka) a kolik lidí kliklo na „Chci další“; obrázky, noty ani názvy písní se neposílají.
+          přibližná země, jazyk a šířka obrazovky. Anonymně počítá zahájená, úspěšná a neúspěšná čtení not,
+          dosažení limitu, přihlášení, vytvoření odkazu pro sdílení s možností QR kódu, přehrání melodie
+          (zvlášť ukázky) a kliknutí na „Chci další“. Posíláme jen název události bez e-mailu, kódu,
+          odkazu, obrázků, not a názvů písní.
         </p>
         <p>Účel: vědět, kolik lidí aplikaci používá a jestli jim čtení a přehrávání funguje. Právní základ: oprávněný zájem (čl. 6 odst. 1 písm. f GDPR).</p>
 
@@ -116,6 +118,7 @@
         <ul>
           <li><strong>písničky v prohlížeči</strong>: při prvním čtení si aplikace v prohlížeči vytvoří náhodné číslo a server si k němu pamatuje počet přečtených písniček. Smaže ho 365 dní po posledním čtení.</li>
           <li><strong>čtení z jedné IP adresy za den</strong>: adresu server neukládá, jen její otisk vytvořený s tajným klíčem. Smaže ho 3 dny po posledním čtení.</li>
+          <li><strong>chybné kódy pozvánek za hodinu</strong> podle otisku IP adresy. Počítadlo se smaže den po posledním pokusu.</li>
           <li><strong>čtení na pozvánku za den</strong>: jméno z pozvánky je uložené, dokud pozvánka platí, počet se smaže po 3 dnech.</li>
         </ul>
         <p>
@@ -200,8 +203,10 @@
           Visits are counted by <a href="https://www.goatcounter.com/help/privacy">GoatCounter</a> (run by Martin Tournoij, Ireland;
           servers in Germany and Finland). It does not store IP addresses or anything on your device (no cookies). It keeps your IP
           address and browser details in memory for at most 8 hours to recognise a repeat visit. It stores only totals: page,
-          browser, system, approximate country, language and screen width. It also counts how often notes were read successfully,
-          how often a melody was played (the example separately) and how many people clicked “I want more”; no images, notes or song names are sent.
+          browser, system, approximate country, language and screen width. It anonymously counts reading starts, successes and failures,
+          limits reached, sign-ins, share links created with an optional QR code, melody plays (the example separately)
+          and clicks on “I want more”. We send only the event name without email addresses, codes, links, images,
+          notes or song names.
         </p>
         <p>Purpose: knowing how many people use the app and whether reading and playback work for them. Legal basis: legitimate interest (GDPR Art. 6(1)(f)).</p>
 
@@ -230,6 +235,7 @@
         <ul>
           <li><strong>songs per browser</strong>: at the first reading the app creates a random number in your browser and the server remembers how many songs were read with it. Deleted 365 days after the last reading.</li>
           <li><strong>readings per IP address and day</strong>: the server does not store the address, only a fingerprint of it made with a secret key. Deleted 3 days after the last reading.</li>
+          <li><strong>invalid invite codes per hour</strong> by IP fingerprint. The counter is deleted one day after the last attempt.</li>
           <li><strong>readings per invite and day</strong>: the invite name is stored while the invite is valid, the count is deleted after 3 days.</li>
         </ul>
         <p>
