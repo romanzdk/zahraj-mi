@@ -10,6 +10,16 @@ const overview = {
     { day: "2026-12-29", who: "visitor", outcome: "busy", count: 2, cost: 0 },
     { day: "2026-12-28", who: "invite", outcome: "no_notes", count: 1, cost: 0.04 },
   ],
+  users: {
+    active: 4,
+    byWho: { account: 2, visitor: 1, invite: 1 },
+    active7d: 3,
+    active30d: 4,
+    returning: 1,
+    avgSongs: 2.25,
+    medianSongs: 2,
+    buckets: { one: 1, twoToThree: 2, fourPlus: 1 },
+  },
   accounts: { total: 12, week: 4, songs: 3, latest: [{ email: "anna@example.org", created: 1798500000, songs: 2 }] },
   invites: [{ name: "<b>Jana</b>", used: 1, limit: 20 }],
 };
@@ -25,6 +35,8 @@ test("the owner sees limits, readings and accounts on a phone", async ({ page })
   await expect(page.locator(".limit.high")).toHaveCount(1);
   await expect(page.locator("#sums")).toContainText("Přečteno 6 (bez účtu 5, s účtem 1, na pozvánku 0), nepovedlo se 1, odmítnuto kvůli limitu 2, cena 0,40 USD");
   await expect(page.locator("#days tbody tr").first()).toHaveText(/29\. 12\.\s*6\s*1\s*0\s*2\s*0,36/);
+  await expect(page.locator("#users")).toContainText("Vracející se uživatelé");
+  await expect(page.locator("#users")).toContainText("1 (25 %)");
   await expect(page.locator("#invites")).toContainText("<b>Jana</b>");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
   await page.screenshot({ path: "test-results/screenshots/admin.png", fullPage: true });
