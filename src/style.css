@@ -266,6 +266,8 @@ footer {
 .btn:focus-visible,
 .song-open:focus-visible,
 .link:focus-visible,
+#folk-songs button:focus-visible,
+summary:focus-visible,
 input:focus-visible,
 select:focus-visible {
   outline: 3px solid var(--accent);
