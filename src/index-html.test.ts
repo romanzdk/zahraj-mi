@@ -15,7 +15,7 @@ describe("index.html", () => {
     const built = doc.cloneNode(true) as Document;
     applyTranslations(built, "cs");
     expect(built.querySelector("#hero-title")?.textContent).toBe("Vyfoť noty, pusť si melodii a zpívej.");
-    expect(built.querySelector(".hero-lead")?.textContent).toContain("Nevíš, jak zní píseň ze zpěvníku?");
+    expect(built.querySelector(".hero-lead")?.textContent).toContain("3 písničky zdarma, bez registrace");
     for (const el of built.querySelectorAll("[data-i18n-label]")) expect(el.getAttribute("aria-label")).toBeTruthy();
   });
 

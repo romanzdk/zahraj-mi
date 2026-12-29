@@ -1,6 +1,7 @@
 // Note reading against a mocked Worker and robot check. Needs a build with VITE_AI_API_URL=https://ai.invalid.
 import { rmSync, writeFileSync } from "node:fs";
 import { expect, test, type Page, type Request, type Route } from "@playwright/test";
+import { setLanguage } from "./helpers";
 
 let cspViolations: string[] = [];
 
@@ -81,7 +82,12 @@ async function pickAnotherPhoto(page: Page): Promise<void> {
 
 async function openCzech(page: Page, path = "./"): Promise<void> {
   await page.goto(path);
-  await page.locator("[data-lang=cs]").click();
+  await setLanguage(page, "cs");
+}
+
+async function leaveInvite(page: Page): Promise<void> {
+  await page.locator("#account-open").click();
+  await page.locator("#ai-logout").click();
 }
 
 const free = (remaining: number): Reply => ({ json: { remaining, siteKey: "site-key" } });
@@ -94,7 +100,7 @@ test("a newcomer reads a photo without signing up", async ({ page }) => {
 
   await pickPhoto(page);
   await expect(page.locator("#ai-remaining")).toHaveText("Zdarma ti zbývá 3 z 3 písniček.");
-  await expect(page.locator("[data-i18n='ai.notice']")).toContainText("OpenRouter");
+  await expect(page.locator("[data-i18n='ai.notice']")).toContainText("Každá přečtená strana ubere 1 písničku");
   expect(seen.reads).toHaveLength(0);
   expect(await page.evaluate(() => localStorage.getItem("visitorId"))).toBeNull();
 
@@ -328,8 +334,8 @@ test("on a phone a bad invite link says so on the screen", async ({ page }) => {
   // Switching to Czech scrolls up to the language button, so the link is opened after it.
   await openCzech(page);
   await page.goto("./?kod=bad-code-22");
-  await expect(page.locator("#ai-form-error")).toHaveText(/Tenhle kód neplatí/);
-  await expect(page.locator("#ai-form-error")).toBeInViewport({ ratio: 0.95 });
+  await expect(page.locator("#status.error")).toContainText("Tenhle kód pozvánky neplatí");
+  await expect(page.locator("#status.error")).toBeInViewport({ ratio: 0.95 });
 });
 
 test("signing out of an invite clears its error", async ({ page }) => {
@@ -338,7 +344,7 @@ test("signing out of an invite clears its error", async ({ page }) => {
   await pickPhoto(page);
   await page.locator("#recognize-button").click();
   await expect(page.locator("#status.error")).toBeVisible();
-  await page.locator("#ai-logout").click();
+  await leaveInvite(page);
   await expect(page.locator("#status")).toBeHidden();
 });
 
@@ -355,7 +361,7 @@ test("signing out of an invite shows the free songs again", async ({ page }) => 
   await openCzech(page, "./?kod=test-code-123");
   await expect(page.locator("#ai-remaining")).toContainText("Jana");
   await mockWorker(page, free(0));
-  await page.locator("#ai-logout").click();
+  await leaveInvite(page);
   await expect(page.locator("#more")).toBeVisible();
 });
 
@@ -434,7 +440,7 @@ test("an invite link reads without the robot check and the 3-song limit", async 
 
   await page.reload();
   await expect(page.locator("#ai-remaining")).toContainText("Jana");
-  await page.locator("#ai-logout").click();
+  await leaveInvite(page);
   await expect(page.locator("#ai-remaining")).toBeHidden();
   await expect(page.locator("#ai-invite")).toBeVisible();
 });
@@ -476,7 +482,7 @@ test("a bad invite link opened while the server is down does not lose the invite
   await page.unroute("https://ai.invalid/api/me");
   await page.route("https://ai.invalid/api/me", server);
   await page.goto("./");
-  await expect(page.locator("#status.error")).toContainText("Tenhle kód neplatí");
+  await expect(page.locator("#status.error")).toContainText("Tenhle kód pozvánky neplatí");
   await expect(page.locator("#ai-remaining")).toContainText("Jana");
 });
 
@@ -489,7 +495,7 @@ test("a bad invite link does not replace the invite that works", async ({ page }
   await openCzech(page, "./?kod=good-code-1");
   await expect(page.locator("#ai-remaining")).toContainText("Jana");
   await page.goto("./?kod=bad-code-22");
-  await expect(page.locator("#status.error")).toContainText("Tenhle kód neplatí");
+  await expect(page.locator("#status.error")).toContainText("Tenhle kód pozvánky neplatí");
   await expect(page.locator("#status.error")).toBeInViewport({ ratio: 0.95 });
   await expect(page.locator("#ai-remaining")).toContainText("Jana");
   expect(await page.evaluate(() => localStorage.getItem("aiCode"))).toBe("good-code-1");
@@ -510,7 +516,7 @@ test("reading while a bad invite link is still being checked keeps the invite th
   await pickPhoto(page);
   await page.locator("#recognize-button").click();
   await expect.poll(() => refused).toBeGreaterThan(1);
-  await expect(page.locator("#status.error")).toContainText("Tenhle kód neplatí");
+  await expect(page.locator("#status.error")).toContainText("Tenhle kód pozvánky neplatí");
   await expect(page.locator("#ai-remaining")).toContainText("Jana");
   expect(await page.evaluate(() => localStorage.getItem("aiCode"))).toBe("good-code-1");
 });
@@ -562,6 +568,18 @@ test("a paid reading is saved even when the notes cannot be drawn", async ({ pag
   await expect(page.locator("#play-button")).toBeVisible();
 });
 
+test("a right code closes the dialog and shows the songs left", async ({ page }) => {
+  await mockWorker(page, { json: { name: "Jana", remaining: 5 } });
+  await openCzech(page);
+  await page.locator("#account-open").click();
+  await page.locator("#ai-invite summary").click();
+  await page.locator("#ai-code").fill("test-code-123");
+  await page.locator("#ai-form button").click();
+  await expect(page.locator("#account")).toBeHidden();
+  await expect(page.locator("#ai-remaining")).toContainText("Jana");
+  await expect(page.locator("#ai-remaining")).toBeFocused();
+});
+
 test("the robot check fits a narrow phone", async ({ page }) => {
   await mockTurnstile(page, `el.dataset.size = o.size; o.callback("token")`);
   await mockWorker(page, free(3), [read(2)]);
@@ -575,12 +593,14 @@ test("the robot check fits a narrow phone", async ({ page }) => {
 test("a wrong code is refused", async ({ page }) => {
   await mockWorker(page, fail(401, "invalid_code"));
   await openCzech(page);
+  await page.locator("#account-open").click();
   await page.locator("#ai-invite summary").click();
   await page.locator("#ai-code").fill("wrong-code");
   await page.locator("#ai-form button").click();
-  await expect(page.locator("#ai-form-error")).toHaveText("Tenhle kód neplatí.");
-  await page.locator("[data-lang=en]").click();
-  await expect(page.locator("#ai-form-error")).toHaveText("This code is not valid.");
+  await expect(page.locator("#ai-form-error")).toHaveText("Tenhle kód pozvánky neplatí.");
+  await page.locator("#account-close").click();
+  await setLanguage(page, "en");
+  await expect(page.locator("#ai-form-error")).toHaveText("This invite code is not valid.");
   await expect(page.locator("#ai-remaining")).toBeHidden();
 });
 

@@ -53,6 +53,7 @@ const els = {
   statusLog: $("status-log"),
   copyLog: $<HTMLButtonElement>("copy-log"),
   playerCard: $("player-card"),
+  songTitle: $("song-title"),
   melodyInfo: $("melody-info"),
   playButton: $<HTMLButtonElement>("play-button"),
   pitchButton: $<HTMLButtonElement>("pitch-button"),
@@ -227,6 +228,7 @@ function renderAi(): void {
       : access.account ? t("ai.remainingAccount", { n: access.remaining })
       : t("ai.remainingFree", { n: access.remaining });
   }
+  els.aiNotice.hidden = els.recognizeButton.hidden;
   els.aiInvite.hidden = Boolean(code);
   els.aiLogout.hidden = !code;
 }
@@ -273,6 +275,7 @@ async function activateAi(code: string): Promise<void> {
   setFormError(null);
   try {
     useCode(code, await checkAccess(code));
+    $<HTMLDialogElement>("account").close();
     els.aiRemaining.focus();
   } catch (err) {
     setFormError(err instanceof AiError && err.code === "invalid_code" ? "ai.invalid" : "ai.offline");
@@ -387,7 +390,7 @@ const songTools = setupSongTools(() => {
   }
 }, restartIfPlaying, () => ({
   ...songTools.fields(),
-  title: listSongs().find(s => s.id === state.songId)?.name ?? state.sharedTitle ?? state.melody?.title ?? "",
+  title: savedName() ?? state.sharedTitle ?? state.melody?.title ?? "",
   xml: state.musicXml,
   tempo: Number(els.tempo.value),
   transpose: state.transpose,
@@ -417,6 +420,8 @@ function openMelody(xml: string, demo = false): void {
   els.fromMeasure.value = "1";
   els.toMeasure.value = String(melody.measureCount);
   els.playerCard.hidden = false;
+  $("how-it-works").hidden = true;
+  renderTitle();
   renderPlayer();
 }
 
@@ -441,11 +446,19 @@ const editor = setupEditor((xml, preview) => {
   return melody;
 });
 
+const savedName = () => listSongs().find((song) => song.id === state.songId)?.name;
+
+function renderTitle(): void {
+  els.songTitle.textContent = state.sharedTitle || savedName() || state.melody?.title || t("step2.title");
+}
+
 function renderPlayer(): void {
   const m = state.melody;
   if (!m) return;
   els.tempoValue.textContent = els.tempo.value;
-  els.transposeValue.textContent = state.transpose > 0 ? `+${state.transpose}` : String(state.transpose);
+  els.transposeValue.textContent = state.transpose
+    ? (state.transpose > 0 ? "+" : "−") + Math.abs(state.transpose)
+    : t("player.original").toLowerCase();
   const range = melodyRange(m.notes);
   const parts = [
     t("player.notes", { n: m.notes.length, m: m.measureCount }),
@@ -454,8 +467,7 @@ function renderPlayer(): void {
   if (range) {
     parts.push(t("player.range", { low: midiToName(range.low + state.transpose), high: midiToName(range.high + state.transpose) }));
   }
-  const title = state.sharedTitle || m.title;
-  els.melodyInfo.textContent = (title ? `${title} · ` : "") + parts.join(" · ");
+  els.melodyInfo.textContent = parts.join(" · ");
   // Replacing the text node under a pressed finger cancels the tap (no click fires).
   const label = t(player.isPlaying ? "player.stop" : "player.play");
   if (els.playButton.textContent !== label) els.playButton.textContent = label;
@@ -541,7 +553,7 @@ function fillVoiceOptions(): void {
 function renderLanguage(lang: Lang): void {
   setLang(lang);
   document.querySelectorAll<HTMLButtonElement>("[data-lang]").forEach((b) => {
-    b.setAttribute("aria-pressed", String(b.dataset.lang === lang));
+    b.hidden = b.dataset.lang === lang;
   });
   fillVoiceOptions();
   editor.render();
@@ -618,6 +630,7 @@ function remember(xml: string, image: Blob | null, fileName = "", newCopy = fals
   const existing = !newCopy && listSongs().find((s) => s.xml === xml);
   if (existing) {
     state.songId = existing.id;
+    renderTitle();
     songTools.restore(existing);
     if (existing.settings) applySettings(existing.settings);
     setStatus("status.savedSettings");
@@ -659,9 +672,10 @@ function remember(xml: string, image: Blob | null, fileName = "", newCopy = fals
 const songTemplate = document.createElement("template");
 songTemplate.innerHTML =
   '<li><button type="button" class="song-open"><img class="song-thumb" alt="" /><span class="song-text"><span class="song-name"></span><small class="muted"></small></span></button>' +
-  '<button type="button" class="btn small song-rename">✏️</button><button type="button" class="btn small song-delete">🗑️</button></li>';
+  '<button type="button" class="btn small song-rename"><svg class="icon" aria-hidden="true"><use href="#i-pencil" /></svg></button><button type="button" class="btn small song-delete"><svg class="icon" aria-hidden="true"><use href="#i-trash" /></svg></button></li>';
 
 function renderLibrary(): void {
+  renderTitle();
   const songs = listSongs();
   els.library.hidden = songs.length === 0;
   els.libraryList.replaceChildren(
@@ -688,6 +702,7 @@ async function openSong(song: Song): Promise<void> {
   try {
     const drawn = loadMusicXml(song.xml);
     state.songId = song.id;
+    renderTitle();
     songTools.restore(song);
     if (song.settings) applySettings(song.settings);
     await drawn;
@@ -764,9 +779,7 @@ for (const song of folkSongs) {
   const button = document.createElement("button");
   button.type = "button";
   button.dataset.song = song.id;
-  const meter = document.createElement("small");
-  meter.textContent = song.meter;
-  button.append(song.title, meter);
+  button.textContent = song.title;
   button.onclick = () => {
     resetInput();
     openMelody(song.xml);
@@ -885,7 +898,7 @@ els.downloadMp3.addEventListener("click", async () => {
   const m = state.melody;
   if (!m) return;
   const options = playOptions(m);
-  const title = listSongs().find(song => song.id === state.songId)?.name || m.title;
+  const title = savedName() || m.title;
   const button = els.downloadMp3;
   button.disabled = true;
   button.dataset.i18n = "download.rendering";
@@ -911,7 +924,10 @@ els.downloadXml.addEventListener("click", () => {
 });
 
 document.querySelectorAll<HTMLButtonElement>("[data-lang]").forEach((b) => {
-  b.addEventListener("click", () => renderLanguage(b.dataset.lang as Lang));
+  b.addEventListener("click", () => {
+    renderLanguage(b.dataset.lang as Lang);
+    document.querySelector<HTMLButtonElement>("[data-lang]:not([hidden])")?.focus();
+  });
 });
 
 type Theme = "light" | "dark" | "system";
@@ -971,15 +987,9 @@ if (state.code) {
     }
     if (state.code !== code) return;
     rejectCode(code);
-    if (state.code) {
-      setStatus("ai.invalid", {}, true);
-      scrollTo(els.status, "center");
-      refreshAccess();
-      return;
-    }
-    els.aiInvite.open = true;
-    setFormError("ai.invalid");
-    scrollTo(els.aiFormError, "center");
+    setStatus("ai.invalid", {}, true);
+    scrollTo(els.status, "center");
+    if (state.code) refreshAccess();
   });
 } else if (isKnownVisitor()) {
   refreshAccess();
@@ -1003,6 +1013,7 @@ function openShare() {
     resetInput();
     openMelody(data.xml);
     state.sharedTitle = data.title;
+    renderTitle();
     songTools.restore(data);
     applySettings({ ...currentSettings(), tempo: data.tempo, transpose: data.transpose, accompaniment: data.accompaniment });
     $("shared-banner").hidden = false;
