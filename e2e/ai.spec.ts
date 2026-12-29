@@ -639,3 +639,38 @@ test("joins two photos and retries only the failed page", async ({ page }) => {
   await expect(page.locator("#library-list li")).toHaveCount(1);
   expect(seen.reads).toHaveLength(3);
 });
+
+/** A reading of six measures with the given ones guessed. */
+const guessed = (remaining: number, measures: number[], retake = false): Reply => ({
+  json: {
+    melody: { ...melody, measures: [1, 2, 3, 4, 5, 6].map((n) => ({ ...melody.measures[n % 2], uncertain: measures.includes(n) })) },
+    ...{ remaining, retake },
+  },
+});
+
+test("guessed measures are named and orange", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await mockTurnstile(page);
+  await mockWorker(page, free(3), [guessed(2, [1])]);
+  await openCzech(page);
+  await pickPhoto(page);
+  await page.locator("#recognize-button").click();
+  await expect(page.locator("#status-text")).toContainText("Takt 1 byl na fotce špatně vidět");
+  await expect(page.locator("#status")).toBeInViewport();
+  await expect(page.locator("#ai-remaining")).toHaveText("Zdarma ti zbývá 2 z 3 písniček.");
+  const orange = page.locator("#score svg [fill='#C2410C' i]");
+  await expect(orange.first()).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath("guessed.png"), fullPage: true });
+});
+
+test("a badly readable photo asks for another one and does not count", async ({ page }) => {
+  await mockTurnstile(page);
+  await mockWorker(page, free(3), [guessed(3, [1, 3, 4, 5], true)]);
+  await openCzech(page);
+  await pickPhoto(page);
+  await page.locator("#recognize-button").click();
+  await expect(page.locator("#status-text")).toContainText("(takty 1, 3–5)");
+  await expect(page.locator("#status-text")).toContainText("Špatná fotka se ti nepočítá");
+  await expect(page.locator("#ai-remaining")).toHaveText("Zdarma ti zbývá 3 z 3 písniček.");
+  await expect(page.locator("#player-card")).toBeVisible();
+});

@@ -1,4 +1,4 @@
-import { pitchToMidi } from "./melody";
+import { GUESS_COLOR, pitchToMidi } from "./melody";
 import { bracket, readMarks } from "./repeats";
 
 export const durations = new Map([
@@ -68,6 +68,11 @@ export class Editor {
     this.selected = Math.min(selected, this.notes.length - 1);
   }
 
+  /** A measure somebody corrected is no longer a guess. */
+  private corrected(node: Element) {
+    node.parentElement?.querySelectorAll(`note[color="${GUESS_COLOR}"]`).forEach(n => n.removeAttribute("color"));
+  }
+
   shift(delta: number) {
     const { midi, node } = this.notes[this.selected];
     const value = Math.max(12, Math.min(127, midi + delta));
@@ -77,6 +82,7 @@ export class Editor {
     if (name.length > 1) pitch.append(element(node, "alter", 1));
     pitch.append(element(node, "octave", Math.floor(value / 12) - 1));
     node.querySelector("accidental")?.remove();
+    this.corrected(node);
     this.save();
     return value;
   }
@@ -157,6 +163,7 @@ export class Editor {
     const before = Array.from(node.children).find(n => !["chord","pitch","duration","tie","instrument","footnote","level","voice"].includes(n.localName));
     node.insertBefore(type, before ?? null);
     if (quarters === 3 || quarters === 1.5) type.after(element(node, "dot"));
+    this.corrected(node);
     this.save();
   }
 
@@ -169,12 +176,14 @@ export class Editor {
     let end = node;
     while (end.nextElementSibling?.querySelector("chord")) end = end.nextElementSibling;
     end.after(copy);
+    this.corrected(node);
     this.save(pitches(this.part).findIndex(n => n.node === copy));
   }
 
   remove() {
     if (this.notes.length <= 1) return;
     const { node } = this.notes[this.selected];
+    this.corrected(node);
     if (node.querySelector("chord")) node.remove();
     else if (node.nextElementSibling?.querySelector("chord")) {
       node.nextElementSibling.querySelector("chord")!.remove();

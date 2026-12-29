@@ -71,6 +71,8 @@ export function visitorId(request: Request): string | null {
 const today = () => new Date().toISOString().slice(0, 10);
 const thisMonth = () => today().slice(0, 7);
 const DAY_MS = 86_400_000;
+/** From this share of guessed measures the photo is worth taking again. */
+const BAD_PHOTO = 1 / 3;
 
 /** Counts readings in one period (a day, a month or "ever"). Calls to one object run one at a time and storage.kv is
  * synchronous, so parallel requests cannot all pass the check before one of them counts (KV is eventually consistent). */
@@ -78,6 +80,14 @@ export class DailyUsage extends DurableObject {
   private used(period: string): number {
     const u = this.ctx.storage.kv.get<{ period: string; used: number }>("usage");
     return u?.period === period ? u.used : 0;
+  }
+
+  /** Gives a badly readable photo back, but never two in a row, or bad photos would be read for free forever. */
+  retake(period: string, badPhoto: boolean): boolean {
+    const free = badPhoto && !this.ctx.storage.kv.get<boolean>("retake");
+    this.ctx.storage.kv.put("retake", free);
+    if (free) this.giveBack(period);
+    return free;
   }
 
   remaining(limit: number, period: string): number {
@@ -280,9 +290,13 @@ export default {
           (s) => (spent = s),
           PROVIDERS,
         );
+        const left = settled;
         settled = true;
-        log({});
-        return json({ ...result, remaining: await remaining(env, person) });
+        const { measures } = result.melody;
+        const guessed = measures.filter((m) => m.uncertain).length;
+        const retake = !left && (await usage(env, person).retake(person.period, guessed >= measures.length * BAD_PHOTO));
+        log({ measures: measures.length, guessed, retake });
+        return json({ ...result, retake, remaining: await remaining(env, person) });
       } catch (err) {
         await giveBack();
         log({ error: String(err) });

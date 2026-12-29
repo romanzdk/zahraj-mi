@@ -32,6 +32,9 @@ export interface Melody {
 const STEPS: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const NOTE_NAMES = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"];
 
+/** Orange that stays readable on white; marks notes the AI only guessed, also in saved songs. */
+export const GUESS_COLOR = "#C2410C";
+
 export const DEFAULT_TEMPO = 90;
 
 export function midiToName(midi: number): string {
