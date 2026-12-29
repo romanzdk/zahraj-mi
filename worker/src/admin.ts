@@ -28,6 +28,32 @@ async function money(key: string) {
   }
 }
 
+async function userMetrics(db: D1Database, today: string) {
+  const row = await db.prepare(`
+    WITH actors AS (
+      SELECT min(who) AS who, sum(songs) AS total, count(*) AS days, max(day) AS last_day
+      FROM user_activity WHERE songs > 0 AND day <= ?1 GROUP BY actor
+    ), ranked AS (
+      SELECT *, row_number() OVER (ORDER BY total) AS position, count(*) OVER () AS n FROM actors
+    )
+    SELECT count(*) AS active,
+      count(*) FILTER (WHERE who = 'account') AS account,
+      count(*) FILTER (WHERE who = 'visitor') AS visitor,
+      count(*) FILTER (WHERE who = 'invite') AS invite,
+      count(*) FILTER (WHERE last_day >= date(?1, '-6 days')) AS active7d,
+      count(*) FILTER (WHERE last_day >= date(?1, '-29 days')) AS active30d,
+      count(*) FILTER (WHERE days >= 2) AS "returning",
+      coalesce(avg(total), 0) AS avgSongs,
+      coalesce(avg(total) FILTER (WHERE position IN ((n + 1) / 2, (n + 2) / 2)), 0) AS medianSongs,
+      count(*) FILTER (WHERE total = 1) AS one,
+      count(*) FILTER (WHERE total BETWEEN 2 AND 3) AS twoToThree,
+      count(*) FILTER (WHERE total >= 4) AS fourPlus
+    FROM ranked
+  `).bind(today).first<Record<string, number>>();
+  const { account, visitor, invite, one, twoToThree, fourPlus, ...metrics } = row!;
+  return { ...metrics, byWho: { account, visitor, invite }, buckets: { one, twoToThree, fourPlus } };
+}
+
 /** Everything the owner sees. `songs` and `invite` say how much an account or an invite code has used. */
 export async function overview(
   env: Env,
@@ -51,18 +77,20 @@ export async function overview(
       .all<{ id: string; email: string; created_at: number }>();
     return Promise.all(results.map(async (u) => ({ email: u.email, created: u.created_at, songs: await songs(u.id) })));
   };
-  const [mails, openrouter, readings, counts, latest, invited] = await Promise.all([
+  const [mails, openrouter, readings, counts, latest, invited, users] = await Promise.all([
     mailsToday(env),
     money(env.OPENROUTER_API_KEY),
     db.prepare("SELECT * FROM readings WHERE day >= ? ORDER BY day DESC").bind(since).all<DayRow>(),
     db.prepare("SELECT count(*) AS total, coalesce(sum(created_at > ?), 0) AS week FROM users").bind(now - 7 * 86_400).first(),
     accounts(),
     invites(),
+    userMetrics(db, new Date(now * 1000).toISOString().slice(0, 10)),
   ]);
   return {
     limits: [...totals, { id: "mail", used: mails, limit: Number(env.MAIL_DAILY_LIMIT) }],
     openrouter,
     readings: readings.results,
+    users,
     accounts: { ...counts, songs: Number(env.ACCOUNT_LIMIT), latest },
     invites: invited,
   };
