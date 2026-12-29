@@ -1,6 +1,6 @@
 import { currentUser, error, now, type AccountEnv } from "./auth.ts";
 import { paymentConfirmed, send, subscriptionCancelled, type Lang } from "./email-templates.ts";
-import { cost, label, TERMS_VERSION, tiers, type PaidPlan, type Plan, type SubscriptionPlan } from "./pricing.ts";
+import { commitment, cost, label, TERMS_VERSION, tiers, type PaidPlan, type Plan, type SubscriptionPlan } from "./pricing.ts";
 
 export interface Wallet {
   stripe_customer_id: string | null;
@@ -222,6 +222,7 @@ export async function billing(req: Request, env: AccountEnv): Promise<Response> 
       cancel_url: back,
       locale: lang,
       billing_address_collection: "required",
+      "custom_text[submit][message]": commitment(plan, lang),
       "customer_update[address]": "auto",
       "customer_update[name]": "auto",
       "tax_id_collection[enabled]": "true",

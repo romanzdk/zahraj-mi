@@ -1,7 +1,7 @@
 // Optional sign-in: a link by e-mail or Google. The session is a cookie of the Worker, which scripts cannot read.
 import { AiError, API, call, checkAccess } from "./ai";
 import { getLang, t, type Key } from "./i18n";
-import { cost, label, tiers, type PaidPlan, type Plan } from "../worker/src/pricing";
+import { commitment, cost, label, tiers, type PaidPlan, type Plan } from "../worker/src/pricing";
 import { humanToken } from "./turnstile";
 
 /** Set where the Worker has its accounts ready and runs on the same site as the page. */
@@ -138,7 +138,14 @@ export function setupAccount(onChange: () => void): () => void {
           button.className = "btn";
           button.value = plan;
           button.textContent = `${label(plan, lang)} · ${cost(plan, lang)}`;
-          return button;
+          const about = document.createElement("p");
+          about.className = "muted";
+          about.id = `offer-${plan}`;
+          about.textContent = commitment(plan as PaidPlan, lang);
+          button.setAttribute("aria-describedby", about.id);
+          const offer = document.createElement("div");
+          offer.append(button, about);
+          return offer;
         }),
     );
     get("orders").hidden = false;

@@ -167,5 +167,6 @@ it("maps plans to server-owned Stripe prices and uses the signed-in customer for
     "metadata[terms]": TERMS_VERSION,
   });
   expect(bodies[1]).toMatchObject({ mode: "subscription", "line_items[0][price]": "price_month" });
+  expect(bodies[1]["custom_text[submit][message]"]).toMatch(/149\sKč.*každý měsíc, dokud obnovu nezrušíš/);
   expect(bodies[2].customer).toBe("cus");
 });

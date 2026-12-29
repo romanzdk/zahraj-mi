@@ -66,6 +66,8 @@ test.describe("while selling", () => {
     await page.screenshot({ path: "test-results/screenshots/buy.png" });
     await offers.first().click();
     expect(orders).toEqual([]);
+    await expect(page.locator("#offer-sub_school_yearly")).toContainText("vychází na 124,17");
+    await page.locator("#account-terms").check();
     await page.locator("#account-immediate").check();
     await offers.first().click();
     await expect(page).toHaveURL("https://checkout.invalid/");

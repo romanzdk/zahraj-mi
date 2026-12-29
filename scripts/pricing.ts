@@ -1,5 +1,5 @@
 import type { Plugin } from "vite";
-import { tiers, label, cost, TERMS_VERSION, type Plan } from "../worker/src/pricing";
+import { commitment, tiers, label, cost, TERMS_VERSION, type Plan } from "../worker/src/pricing";
 
 export function pricingPages(): Plugin {
   let enabled = false;
@@ -12,9 +12,9 @@ export function pricingPages(): Plugin {
       if (!/\/(cenik|podminky)\.html$/.test(context.path)) return html;
       const details: Record<Plan, string> = {
         free: `${tiers.free.songs} písničky bez registrace a další ${tiers.free.songs}, když se přihlásíš. Bez platební karty.`,
-        pack_20: "Kredity nevyprší. Odečtou se až po úspěšném čtení.",
-        sub_monthly: `Až ${tiers.sub_monthly.daily} čtení denně pro jednu učitelku. Zrušení kdykoli přes Stripe.`,
-        sub_school_yearly: `Až ${tiers.sub_school_yearly.daily} čtení denně dohromady. Sdílený účet až pro ${tiers.sub_school_yearly.seats} učitelek jedné školky. Faktura pro MŠ.`,
+        pack_20: commitment("pack_20"),
+        sub_monthly: commitment("sub_monthly"),
+        sub_school_yearly: `${commitment("sub_school_yearly")} Faktura pro MŠ.`,
       };
       const plans = Object.keys(tiers) as Plan[];
       const schema = {

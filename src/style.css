@@ -1085,6 +1085,8 @@ dialog::backdrop {
 #account-orders h3 { margin-bottom: 8px; }
 #account-orders label { font-weight: 400; }
 #account-offers { display: grid; gap: 10px; margin-block: 12px; }
+#account-offers .btn { width: 100%; }
+#account-offers p { margin: 4px 0 0; font-size: 0.9rem; }
 #account-plan { font-weight: 600; }
 #account-plan:empty { display: none; }
 #account-status.error { font-weight: 600; }
