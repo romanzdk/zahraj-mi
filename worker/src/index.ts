@@ -1,8 +1,10 @@
 import { DurableObject, waitUntil } from "cloudflare:workers";
+import { auth, currentUser, type AccountEnv } from "./auth.ts";
 import { NoNotesError } from "./melody.ts";
+import { network } from "./network.ts";
 import { BudgetError, recognizeWithModel, TooLongError, type Spent } from "./openrouter.ts";
 
-export interface Env {
+export interface Env extends AccountEnv {
   OPENROUTER_API_KEY: string;
   /** Without it nobody but invited people can read (every robot check fails). */
   TURNSTILE_SECRET_KEY?: string;
@@ -134,11 +136,14 @@ const visitorCounter = (env: Env, id: string): Counter => ({
   status: 402,
 });
 
-/** One home or phone gets a whole IPv6 /64, so its addresses count as one. */
-function network(ip: string): string {
-  if (!ip.includes(":")) return ip;
-  return [...ip.split("::")[0].split(":"), "0", "0", "0", "0"].slice(0, 4).join(":");
-}
+const accountCounter = (env: Env, id: string): Counter => ({
+  name: `account:${id}`,
+  period: "ever",
+  limit: Number(env.ACCOUNT_LIMIT),
+  keepDays: 365,
+  error: "free_used",
+  status: 402,
+});
 
 async function ipCounter(env: Env, request: Request): Promise<Counter> {
   const text = new TextEncoder();
@@ -189,23 +194,47 @@ async function isHuman(env: Env, token: string | null, ip: string | null): Promi
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const cors = corsHeaders(request.headers.get("Origin"), env.ALLOWED_ORIGINS);
+    const origin = request.headers.get("Origin");
+    const cors = corsHeaders(origin, env.ALLOWED_ORIGINS);
+    // Only the real site may use the session cookie, not the other origins that are allowed to read notes.
+    const trusted = origin === env.APP_ORIGIN;
+    if (trusted) cors["Access-Control-Allow-Credentials"] = "true";
     const json = (data: unknown, status = 200) =>
       new Response(JSON.stringify(data), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     const path = new URL(request.url).pathname;
 
+    if (path.startsWith("/api/auth/")) {
+      if (request.method === "POST" && !trusted) return json({ error: "origin" }, 403);
+      if (path === "/api/auth/magic-link" && !(await isHuman(env, request.headers.get("X-Turnstile"), request.headers.get("CF-Connecting-IP")))) {
+        return json({ error: "robot_check" }, 403);
+      }
+      try {
+        const res = await auth(request, env);
+        const headers = new Headers(res.headers);
+        for (const [k, v] of Object.entries(cors)) headers.set(k, v);
+        headers.set("Cache-Control", "private, no-store");
+        return new Response(res.body, { status: res.status, headers });
+      } catch (err) {
+        console.log(JSON.stringify({ auth: path, error: String(err) }));
+        return json({ error: "auth_failed" }, 502);
+      }
+    }
+
     const invited = request.headers.has("Authorization");
     const code = bearer(request);
     const name = code ? await env.KV.get(`code:${code}`) : null;
     if (invited && (!code || name === null)) return json({ error: "invalid_code" }, 401);
     const visitor = visitorId(request);
-    const person = code ? inviteCounter(env, code) : visitor ? visitorCounter(env, visitor) : null;
+    const user = !code && trusted ? await currentUser(request, env) : null;
+    const person = code ? inviteCounter(env, code)
+      : user ? accountCounter(env, user.id)
+      : visitor ? visitorCounter(env, visitor) : null;
 
     if (request.method === "GET" && path === "/api/me") {
       if (code) return json({ name, remaining: await remaining(env, person!) });
-      return json({ remaining: person ? await remaining(env, person) : Number(env.FREE_LIMIT), siteKey: env.TURNSTILE_SITE_KEY });
+      return json({ remaining: person ? await remaining(env, person) : Number(env.FREE_LIMIT), siteKey: env.TURNSTILE_SITE_KEY, ...(user ? { account: true } : {}) });
     }
 
     if (request.method === "POST" && path === "/api/recognize") {
@@ -224,7 +253,7 @@ export default {
         console.log(JSON.stringify({ limit: full.name.startsWith("all:") ? full.name : full.error }));
         return json({ error: full.error }, full.status);
       }
-      const who = name ?? "visitor";
+      const who = name ?? (user ? "account" : "visitor");
       let settled = false;
       const giveBack = async () => {
         if (settled) return;

@@ -24,7 +24,7 @@ An AI model reads the notes, your browser does the rest. Three songs are free, n
 - 👀 **See what was read.** The recognized score is shown with a cursor that follows the music, so mistakes are easy to spot. Edit pitches, note lengths and the time signature, insert or delete notes, or undo a change.
 - 🗂️ **Your songs, remembered.** Every recognized song is saved in your browser with its tempo, key and other settings. Open it again from *My songs* without taking a new photo. Your library stays on this device. Clearing the site data removes them, and Safari on iPhone may clear them after a week without a visit unless the page is added to the Home Screen.
 - 💾 **Take it with you.** Download the melody as MP3 (selected measures with optional repeats, up to 10 minutes) or MIDI (in your chosen key and tempo) or the score as MusicXML.
-- 🔒 **Careful with your data.** The photo goes to the AI model only after you click, and the server never stores it; your browser keeps a small thumbnail with the saved song ([privacy](https://zahrajnoty.cz/privacy.html)). No account. Visits, successful readings, playbacks and clicks on "I want more" are counted with [GoatCounter](https://www.goatcounter.com/), without cookies.
+- 🔒 **Careful with your data.** The photo goes to the AI model only after you click, and the server never stores it; your browser keeps a small thumbnail with the saved song ([privacy](https://zahrajnoty.cz/privacy.html)). No account needed. Visits, successful readings, playbacks and clicks on "I want more" are counted with [GoatCounter](https://www.goatcounter.com/), without cookies.
 - 🌍 Czech and English interface, light and dark mode, works on phones.
 
 ## How it works

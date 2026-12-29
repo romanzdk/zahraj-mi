@@ -1198,3 +1198,22 @@ dialog::backdrop {
   margin-top: 14px;
   font-size: .9rem;
 }
+
+#account { padding: 1.5rem; overflow-wrap: anywhere; }
+#account[aria-busy] .btn:not(#account-close) { opacity: .6; pointer-events: none; }
+.account-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#account-title { margin: 0; outline: none; }
+#account label { display: block; font-weight: 600; }
+#account-email {
+  width: 100%;
+  margin-block: 6px 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+#account-login .btn { width: 100%; }
+#account-status:empty { display: none; }
+#account-status.error { font-weight: 600; }

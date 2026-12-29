@@ -42,11 +42,31 @@ Robot check: in the Cloudflare dashboard add a Turnstile widget (mode *Managed*)
 site key into `TURNSTILE_SITE_KEY` in wrangler.toml and its secret into `TURNSTILE_SECRET_KEY`. Without them only invited
 people can read.
 
-Two settings are also written in texts: `FREE_LIMIT` (3) in `src/i18n.ts`, `index.html` and `public/privacy.html`, and the
+Some settings are also written in texts: `FREE_LIMIT` (3) and `ACCOUNT_LIMIT` (10) in `src/i18n.ts`, `index.html` and `public/privacy.html`, and the
 maker of `MODEL` in `ai.notice`, `public/privacy.html` and `PROVIDERS` in `src/index.ts`. Change them together.
 
 Then set the repository variable `AI_API_URL` (Settings → Secrets and variables → Actions → Variables)
 to the Worker URL and re-run the CI on `main`. Without it the site cannot read photos.
+
+## Accounts
+
+Signing in (a link by e-mail, or Google) is optional and gives `ACCOUNT_LIMIT` more songs. The session is a cookie, so the
+Worker must run on the same site as the page: `api.zahrajnoty.cz` in wrangler.toml, created by `npm run deploy`.
+
+```bash
+npx wrangler d1 create zahraj-ucty --jurisdiction eu    # once; put the printed id into wrangler.toml
+npx wrangler d1 migrations apply zahraj-ucty --remote
+openssl rand -base64 48 | npx wrangler secret put SESSION_SECRET   # changing it signs everybody out
+npx wrangler secret put RESEND_API_KEY                  # a key that may only send, for zahrajnoty.cz
+npx wrangler secret put GOOGLE_CLIENT_ID
+npx wrangler secret put GOOGLE_CLIENT_SECRET
+```
+
+- **Resend:** add the domain `zahrajnoty.cz` and put the DNS records it shows into Cloudflare.
+- **Google:** create an OAuth client (*Web application*) with the redirect
+  `https://api.zahrajnoty.cz/api/auth/google/callback` and the scopes `openid` and `email`.
+- **Page:** set the repository variables `AI_API_URL=https://api.zahrajnoty.cz` and `VITE_AUTH_ENABLED=true`, then re-run
+  the CI on `main`. Without the second one the page does not offer signing in; that is also the way to turn it off.
 
 ## Updating
 
