@@ -1,4 +1,4 @@
-export type Who = "visitor" | "account" | "invite";
+export type Who = "visitor" | "account" | "invite" | "paid";
 
 export interface DayRow {
   day: string;

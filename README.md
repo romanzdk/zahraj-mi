@@ -46,6 +46,7 @@ flowchart LR
   worker --> db[(D1: accounts, daily sums)]
   worker --> mail[Resend: sign-in e-mails]
   worker --> google[Google sign-in]
+  worker <-->|only when payments are on| stripe[Stripe: payments]
 ```
 
 1. **Reading** – PDF.js renders PDF pages locally. For each page the browser sends the image and enlarged strips of it to a small Cloudflare Worker ([`worker/`](worker/README.md)). The Worker keeps the API key, checks that the visitor is not a robot, counts the free songs and asks an AI model for the melody. It also keeps the optional accounts and shows the owner [an overview](worker/README.md#overview-for-the-owner) of usage and limits.

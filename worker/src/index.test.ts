@@ -39,7 +39,7 @@ function usageNamespace(): Env["USAGE"] {
         remaining: async (l: number, p: string) => o.remaining(l, p),
         take: async (l: number, p: string, d: number) => o.take(l, p, d),
         giveBack: async (p: string) => o.giveBack(p),
-        retake: async (p: string, bad: boolean, bonus: boolean) => o.retake(p, bad, bonus),
+        retake: async (p: string | null, bad: boolean) => o.retake(p, bad),
         voucherAttempt: async (id: string) => o.voucherAttempt(id),
         voucherSuccess: async (id: string) => o.voucherSuccess(id),
       };
@@ -64,6 +64,8 @@ function env(codes: Record<string, string> = { "abc123": "Jana" }, limit = "2", 
     IP_DAILY_LIMIT: "10",
     TOTAL_DAILY_LIMIT: "30",
     TOTAL_MONTHLY_LIMIT: "125",
+    PAID_DAILY_LIMIT: "100",
+    PAID_MONTHLY_LIMIT: "1000",
     KV: {
       get: async (k: string) => store.get(k) ?? null,
       put: async (k: string, v: string) => void store.set(k, v),
@@ -204,7 +206,7 @@ describe("reading without an invite", () => {
     const SITE = "https://zahrajnoty.cz";
     const signedIn = (over: Partial<Env> = {}) => {
       const { db, sql } = database();
-      sql.exec("INSERT INTO users VALUES ('u', 'a@example.org', NULL, 1)");
+      sql.exec("INSERT INTO users(id,email,google_sub,created_at) VALUES ('u', 'a@example.org', NULL, 1)");
       sql.prepare("INSERT INTO sessions VALUES (?, 'u', 9999999999)").run(createHash("sha256").update("t:secret").digest("base64url"));
       return env({ abc123: "Jana" }, "2", { ALLOWED_ORIGINS: `${SITE},https://other.example`, DB: db, SESSION_SECRET: "secret", ACCOUNT_LIMIT: "2", ...over });
     };
@@ -252,6 +254,19 @@ describe("reading without an invite", () => {
         expect((await post(e, voucher, { code: "bad" })).status).toBe(400);
       } finally {
         vi.useRealTimers();
+      }
+    });
+
+    it("spends the account allowance, then the pack, then redeemed songs", async () => {
+      stubServices();
+      const e = signedIn({ ...owner, PAYMENTS_ENABLED: "true", ACCOUNT_LIMIT: "1" });
+      await post(e, voucher, { code: await generate(e) });
+      await e.DB!.prepare(`INSERT INTO orders(id,user_id,email,plan,lang,buyer,terms,contract,created_at,paid_at,confirmed_at,songs)
+        VALUES ('ZN-1','u','','pack_20','cs','{}','','',1,1,1,1)`).run();
+      expect(await meAs(e, headers)).toMatchObject({ remaining: 4 });
+      for (const remaining of [3, 2, 1, 0]) {
+        expect(await (await readAs(e)).json()).toMatchObject({ remaining });
+        expect(await account(e)).toMatchObject({ bonusSongs: Math.min(remaining, 2) });
       }
     });
 
@@ -307,6 +322,60 @@ describe("reading without an invite", () => {
         (await worker.fetch(req("/api/me", { headers: { Origin: origin } }), e)).headers.get("Access-Control-Allow-Credentials");
       expect(await allows(SITE)).toBe("true");
       expect(await allows("https://other.example")).toBeNull();
+    });
+
+    it("reads from a pack after the free songs, charging only what was read, and lets a school share its limit", async () => {
+      const { db, sql } = database();
+      sql.exec("INSERT INTO users (id, email, created_at) VALUES ('u', 'a@example.org', 1)");
+      sql.prepare("INSERT INTO sessions VALUES (?, 'u', 9999999999)").run(createHash("sha256").update("t:secret").digest("base64url"));
+      const order = (id: string, plan: string, songs: number, sub: string | null) =>
+        sql.prepare("INSERT INTO orders (id, user_id, email, plan, lang, buyer, terms, contract, created_at, paid_at, confirmed_at, songs, subscription_id) VALUES (?, 'u', '', ?, 'cs', '{}', '', '', 1, 1, 1, ?, ?)").run(id, plan, songs, sub);
+      order("ZN-1", "pack_20", 1, null);
+      const e = signedIn({ DB: db, PAYMENTS_ENABLED: "true", ACCOUNT_LIMIT: "1", IP_DAILY_LIMIT: "1", TOTAL_DAILY_LIMIT: "0" });
+      const credits = () => sql.prepare("SELECT sum(songs - used) AS n FROM orders").get()?.n;
+      stubServices();
+      expect(await meAs(e, headers)).toMatchObject({ account: true, remaining: 2 });
+      expect(await (await readAs(e)).json()).toMatchObject({ remaining: 1 });
+      expect(credits()).toBe(1);
+      stubServices(() => new Response("{}", { status: 500 }));
+      expect((await readAs(e)).status).toBe(502);
+      expect(credits()).toBe(1);
+      stubServices(() => answer({ ...melody, measures: [{ ...melody.measures[0], uncertain: true }] }));
+      expect(await (await readAs(e)).json()).toMatchObject({ remaining: 1, retake: true });
+      expect(credits()).toBe(1);
+      stubServices();
+      expect(await (await readAs(e)).json()).toMatchObject({ remaining: 0 });
+      expect(credits()).toBe(0);
+      expect((await readAs(e)).status).toBe(402);
+
+      order("ZN-2", "pack_20", 5, null);
+      order("ZN-3", "sub_school_yearly", 0, "sub");
+      sql.exec("UPDATE users SET subscription_id = 'sub', plan = 'sub_school_yearly', subscription_status = 'active', subscription_period_end = 9999999999");
+      expect(await meAs(e, headers)).toMatchObject({ subscribed: true, remaining: 60 });
+      for (let i = 0; i < 60; i++) expect((await readAs(e)).status).toBe(200);
+      const over = await readAs(e);
+      expect([over.status, await over.json()]).toEqual([429, { error: "plan_limit" }]);
+      expect(credits()).toBe(5);
+      await Promise.all(waiting);
+      expect(sql.prepare("SELECT who, outcome, count FROM readings ORDER BY who, outcome").all()).toMatchObject([
+        { who: "account", outcome: "read", count: 1 },
+        { who: "paid", outcome: "model_failed", count: 1 },
+        { who: "paid", outcome: "read", count: 61 },
+        { who: "paid", outcome: "retake", count: 1 },
+      ]);
+      waiting.length = 0;
+
+      sql.exec("UPDATE users SET plan = 'free'");
+      const busy = await readAs({ ...e, PAID_DAILY_LIMIT: "1" });
+      expect([busy.status, await busy.json()]).toEqual([503, { error: "busy" }]);
+      expect(credits()).toBe(5);
+      expect(waiting.splice(0)).toHaveLength(2);
+    });
+
+    it("lets Stripe in without an origin, but nobody else", async () => {
+      const post = async (path: string) => (await worker.fetch(req(path, { method: "POST" }), signedIn())).status;
+      expect(await post("/api/billing/webhook")).toBe(503);
+      expect(await post("/api/billing/checkout")).toBe(403);
     });
 
     it("sends sign-in mails only from the site and to people", async () => {

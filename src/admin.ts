@@ -12,9 +12,11 @@ interface Overview {
 const LIMITS: Record<string, string> = {
   "all:day": "Čtení dnes",
   "all:month": "Čtení tento měsíc",
+  "paid:day": "Čtení platících dnes",
+  "paid:month": "Čtení platících tento měsíc",
   mail: "E-maily dnes",
 };
-const REFUSED = ["busy", "ip_limit", "free_used", "daily_limit"];
+const REFUSED = ["busy", "ip_limit", "free_used", "daily_limit", "plan_limit"];
 const READ = ["read", "retake"];
 
 const get = (id: string) => document.getElementById(id)!;
@@ -74,7 +76,7 @@ function show(o: Overview): void {
   const failed = (rows: Overview["readings"]) => sum(rows) - sum(rows, READ) - sum(rows, REFUSED);
   const by = (who: string) => sum(o.readings.filter((r) => r.who === who), READ);
   get("sums").textContent =
-    `Přečteno ${sum(o.readings, READ)} (bez účtu ${by("visitor")}, s účtem ${by("account")}, na pozvánku ${by("invite")}), nepovedlo se ${failed(o.readings)}, odmítnuto kvůli limitu ${sum(o.readings, REFUSED)}, cena ${usd(cost(o.readings))}.`;
+    `Přečteno ${sum(o.readings, READ)} (bez účtu ${by("visitor")}, s účtem ${by("account")}, platící ${by("paid")}, na pozvánku ${by("invite")}), nepovedlo se ${failed(o.readings)}, odmítnuto kvůli limitu ${sum(o.readings, REFUSED)}, cena ${usd(cost(o.readings))}.`;
   const days = [...new Set(o.readings.map((r) => r.day))];
   get("days").replaceChildren(
     table(

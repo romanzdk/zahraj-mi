@@ -23,7 +23,7 @@ describe("vouchers", () => {
 
   it("adds multiple vouchers to the same permanent balance", async () => {
     const { db, sql } = database();
-    sql.exec("INSERT INTO users VALUES ('u','a',NULL,1)");
+    sql.exec("INSERT INTO users(id,email,google_sub,created_at) VALUES ('u','a',NULL,1)");
     const batch = await createVouchers(db, { songs: 3, count: 2 });
     for (const v of batch!) expect(await claim(db, "u", v.code)).toBe(true);
     expect(await balance(db, "u")).toBe(6);
@@ -31,7 +31,7 @@ describe("vouchers", () => {
 
   it("credits only one claimant, rejects expired vouchers and keeps redeemed songs", async () => {
     const { db, sql } = database();
-    sql.exec("INSERT INTO users VALUES ('u','a',NULL,1), ('v','b',NULL,1)");
+    sql.exec("INSERT INTO users(id,email,google_sub,created_at) VALUES ('u','a',NULL,1), ('v','b',NULL,1)");
     const batch = await createVouchers(db, { songs: 5, count: 2, expiresInDays: 1 });
     const [a,b] = batch!;
     const results = await Promise.all(["u","v"].map(id => claim(db, id, a.code.toLowerCase())));

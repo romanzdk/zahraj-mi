@@ -61,6 +61,7 @@ jobs:
         env:
           VITE_AI_API_URL: ${{ vars.AI_API_URL }}
           VITE_AUTH_ENABLED: ${{ vars.VITE_AUTH_ENABLED }}
+          VITE_PAYMENTS_ENABLED: ${{ vars.VITE_PAYMENTS_ENABLED }}
       - name: Upload site
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v5
@@ -91,6 +92,12 @@ jobs:
           VITE_AUTH_ENABLED: "true"
       - name: End-to-end tests
         run: npm run test:e2e -- --project ${{ matrix.project }}
+      - name: End-to-end tests of payments
+        run: npm run build && npm run test:e2e -- e2e/payments.spec.ts --project ${{ matrix.project }}
+        env:
+          VITE_AI_API_URL: https://ai.invalid
+          VITE_AUTH_ENABLED: "true"
+          VITE_PAYMENTS_ENABLED: "true"
       - name: Upload test report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7

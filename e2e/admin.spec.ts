@@ -23,7 +23,7 @@ test("the owner sees limits, readings and accounts on a phone", async ({ page })
   await page.goto("./prehled.html");
   await expect(page.locator(".limit")).toHaveText([/Čtení dnes\s*27 z 30/, /měsíc\s*48 z 125/, /E-maily dnes\s*3 z 40/, /2,50 z 10,00 USD/]);
   await expect(page.locator(".limit.high")).toHaveCount(1);
-  await expect(page.locator("#sums")).toContainText("Přečteno 6 (bez účtu 5, s účtem 1, na pozvánku 0), nepovedlo se 1, odmítnuto kvůli limitu 2, cena 0,40 USD");
+  await expect(page.locator("#sums")).toContainText("Přečteno 6 (bez účtu 5, s účtem 1, platící 0, na pozvánku 0), nepovedlo se 1, odmítnuto kvůli limitu 2, cena 0,40 USD");
   await expect(page.locator("#days tbody tr").first()).toHaveText(/29\. 12\.\s*6\s*1\s*0\s*2\s*0,36/);
   await expect(page.locator("#invites")).toContainText("<b>Jana</b>");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);

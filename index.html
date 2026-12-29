@@ -121,7 +121,31 @@
           <button type="submit" class="btn primary" data-i18n="voucher.redeem"></button>
         </form>
         <p id="account-admin" hidden><a class="underlined" href="prehled.html" data-i18n="account.admin"></a></p>
+        <p id="account-plan"></p>
+        <form id="account-orders" hidden>
+          <h3 data-i18n="account.buy"></h3>
+          <label><input type="checkbox" id="account-terms" required /> <span data-i18n="account.agree"></span></label>
+          <p><a class="underlined" href="podminky.html" target="_blank" rel="noopener" data-i18n="footer.terms"></a></p>
+          <label><input type="checkbox" id="account-immediate" required /> <span data-i18n="account.immediate"></span></label>
+          <fieldset>
+            <legend data-i18n="buyer.who"></legend>
+            <label><input type="radio" name="buyer" value="person" checked /> <span data-i18n="buyer.person"></span></label>
+            <label><input type="radio" name="buyer" value="organization" id="account-organization" /> <span data-i18n="buyer.organization"></span></label>
+          </fieldset>
+          <fieldset id="account-invoice" hidden disabled>
+            <label><span data-i18n="buyer.name"></span> <input class="field" name="name" maxlength="140" autocomplete="organization" required /></label>
+            <label><span data-i18n="buyer.address"></span> <input class="field" name="address" maxlength="140" autocomplete="street-address" required /></label>
+            <label><span data-i18n="buyer.ico"></span> <input class="field" name="ico" inputmode="numeric" pattern="[0-9 ]{8,11}" maxlength="11" required /></label>
+          </fieldset>
+          <div id="account-offers"></div>
+        </form>
+        <div id="account-history" hidden>
+          <h3 data-i18n="orders.title"></h3>
+          <ul></ul>
+        </div>
+        <button type="button" class="btn" id="account-portal" data-i18n="account.portal" hidden></button>
         <button type="button" class="btn" id="account-logout" data-i18n="ai.logout"></button>
+        <button type="button" class="btn" id="account-logout-all" data-i18n="account.logoutAll" hidden></button>
       </div>
       <div class="ai" id="ai-box">
         <details id="ai-invite">
@@ -421,6 +445,9 @@
       <div class="meta">
         <p><span data-i18n="footer.author"></span> <strong>Roman Žydyk</strong> · <a class="underlined" href="https://romanzdk.com">romanzdk.com</a></p>
         <p class="meta-links">
+          <a href="cenik.html" data-i18n="footer.pricing"></a>
+          <a href="podminky.html" data-i18n="footer.terms"></a>
+          <a href="odstoupeni.html" id="footer-withdraw" data-i18n="withdraw.title" hidden></a>
           <a href="privacy.html" data-i18n="footer.privacyLink"></a>
           <a href="https://github.com/romanzdk/zahraj-mi/blob/main/THIRD_PARTY_NOTICES.md" data-i18n="footer.credits"></a>
           <a href="https://github.com/romanzdk/zahraj-mi" data-i18n="footer.source"></a>

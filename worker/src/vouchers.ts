@@ -3,7 +3,7 @@ import type { Env } from "./index.ts";
 const alphabet = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 const now = () => Math.floor(Date.now() / 1000);
 
-function generateCode() {
+export function generateCode() {
   let code = "";
   while (code.length < 12) {
     for (const byte of crypto.getRandomValues(new Uint8Array(12))) {
@@ -45,7 +45,7 @@ export async function claim(db: D1Database, id: string, value: unknown) {
   if (!code || code.length !== 14) return false;
   const time = now();
   const result = await db.prepare(
-    "UPDATE vouchers SET redeemed_by = ?, redeemed_at = ? WHERE code = ? AND redeemed_at IS NULL AND expires_at > ?",
+    "UPDATE vouchers SET redeemed_by = ?, redeemed_at = ? WHERE code = ? AND redeemed_at IS NULL AND voided_at IS NULL AND expires_at > ?",
   ).bind(id, time, code, time).run();
   return result.meta.changes > 0;
 }

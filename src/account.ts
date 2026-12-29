@@ -2,11 +2,34 @@
 import { countEvent } from "./analytics";
 import { AiError, API, call, checkAccess } from "./ai";
 import { getLang, t, type Key } from "./i18n";
+import { commitment, cost, label, tiers, type PaidPlan, type Plan } from "../worker/src/pricing";
 import { pendingVoucher, voucherLink } from "./vouchers";
 import { humanToken } from "./turnstile";
 
 /** Set where the Worker has its accounts ready and runs on the same site as the page. */
 export const ACCOUNTS = import.meta.env.VITE_AUTH_ENABLED === "true";
+export const PAYMENTS = ACCOUNTS && import.meta.env.VITE_PAYMENTS_ENABLED === "true";
+
+interface Purchases {
+  plan: PaidPlan | null;
+  credits: number;
+  customer: boolean;
+  subscribed: boolean;
+  unpaid: boolean;
+  /** Unix seconds of the next payment, or of the end once the renewal is cancelled. */
+  renews: number | null;
+  ends: number | null;
+  orders: Order[];
+}
+
+interface Order {
+  id: string;
+  plan: PaidPlan;
+  paid: number;
+  left: number;
+  state: "waiting" | "active" | "ended" | "withdrawn";
+  withdraw: boolean;
+}
 
 const HINT_KEY = "signedIn";
 const RESEND_S = 60;
@@ -20,6 +43,10 @@ const ERRORS: Partial<Record<string, Key>> = {
   rate_limit: "account.rateLimit",
   mail_busy: "account.mailBusy",
   bad_link: "account.badLink",
+  already_subscribed: "account.alreadySubscribed",
+  invalid_buyer: "account.invalidBuyer",
+  payment_pending: "account.paymentPending",
+  payments_not_configured: "account.payFailed",
 };
 
 /** How the Worker says on the way back from Google that nobody was signed in. */
@@ -95,7 +122,6 @@ export function setupAccount(onChange: () => void): () => void {
     remember(signedIn);
     showBalance(user?.bonusSongs ?? 0);
     setText(open, user ? "account.open" : "account.signIn");
-    get("user").textContent = user?.email ?? "";
     get("admin").hidden = !user?.admin;
     if (changed) onChange();
   }
@@ -120,8 +146,65 @@ export function setupAccount(onChange: () => void): () => void {
     }
   }
 
-  const post = (path: string, body: object = {}, headers: Record<string, string> = {}) =>
-    call(`/api/auth/${path}`, { "Content-Type": "application/json", ...headers }, { method: "POST", body: JSON.stringify(body) });
+  const post = <T = unknown>(path: string, body: object = {}, headers: Record<string, string> = {}) =>
+    call<T>(`/api/${path}`, { "Content-Type": "application/json", ...headers }, { method: "POST", body: JSON.stringify(body) });
+
+  function renderPurchases(p: Purchases): void {
+    const lang = getLang();
+    const date = (seconds: number) => new Date(seconds * 1000).toLocaleDateString(lang === "cs" ? "cs-CZ" : "en-GB", { dateStyle: "long" });
+    const owned = [
+      ...(p.plan ? [label(p.plan, lang)] : []),
+      ...(p.credits ? [t("account.credits", { n: p.credits })] : []),
+      ...(p.plan && p.renews ? [t("account.renews", { date: date(p.renews) })] : []),
+      ...(p.ends ? [t("account.ends", { date: date(p.ends) })] : []),
+      ...(p.unpaid ? [t("account.unpaid")] : []),
+    ];
+    get("plan").textContent = owned.join(" · ");
+    get("portal").hidden = !p.customer;
+    get("logout-all").hidden = p.plan !== "sub_school_yearly";
+    get("history").hidden = !p.orders.length;
+    get("history").querySelector("ul")!.replaceChildren(
+      ...p.orders.map((o) => {
+        const item = document.createElement("li");
+        const state = o.state !== "active" ? t(`orders.${o.state}`) : o.plan === "pack_20" ? t("orders.left", { n: o.left }) : "";
+        item.textContent = [label(o.plan, lang), date(o.paid), o.id, state].filter(Boolean).join(" · ");
+        if (o.withdraw) {
+          const link = document.createElement("a");
+          link.className = "underlined";
+          link.textContent = t("withdraw.title");
+          link.href = `odstoupeni.html#${new URLSearchParams({ order: o.id, email: get("user").textContent ?? "" })}`;
+          item.append(document.createElement("br"), link);
+        }
+        return item;
+      }),
+    );
+    get("offers").replaceChildren(
+      ...(Object.keys(tiers) as Plan[])
+        .filter((plan) => plan !== "free" && !(p.subscribed && plan.startsWith("sub_")))
+        .map((plan) => {
+          const button = document.createElement("button");
+          button.type = "submit";
+          button.className = "btn";
+          button.value = plan;
+          button.textContent = `${label(plan, lang)} · ${cost(plan, lang)}`;
+          const about = document.createElement("p");
+          about.className = "muted";
+          about.id = `offer-${plan}`;
+          about.textContent = commitment(plan as PaidPlan, lang);
+          button.setAttribute("aria-describedby", about.id);
+          const offer = document.createElement("div");
+          offer.append(button, about);
+          return offer;
+        }),
+    );
+    get("orders").hidden = false;
+  }
+
+  const toStripe = (path: string, body: object = {}) =>
+    run(async () => {
+      const { url } = await post<{ url: string }>(`billing/${path}`, body);
+      location.assign(url);
+    });
 
   /** Asks the server who is signed in; shows it, or leaves the form as it is. */
   async function refresh(): Promise<void> {
@@ -129,6 +212,9 @@ export function setupAccount(onChange: () => void): () => void {
       if (err instanceof AiError && err.code === "unauthorized") return null;
       throw err;
     });
+    // Without the payments the account still works, at least for signing out.
+    get("user").textContent = user?.email ?? "";
+    if (user && PAYMENTS) await call<Purchases>("/api/billing/me", {}).then(renderPurchases).catch(console.error);
     setUser(user);
     if (user) show("details");
     else if (view === "details") show("login");
@@ -156,7 +242,7 @@ export function setupAccount(onChange: () => void): () => void {
     run(async () => {
       const { siteKey } = await checkAccess(null);
       const human = await humanToken(get("turnstile"), siteKey ?? "", getLang(), () => setText(status, "ai.confirmHuman"));
-      await post("magic-link", { email: email.value, lang: getLang() }, { "X-Turnstile": human });
+      await post("auth/magic-link", { email: email.value, lang: getLang() }, { "X-Turnstile": human });
       get("sent-to").textContent = email.value.trim();
       show("sent");
       get("title").focus();
@@ -182,7 +268,7 @@ export function setupAccount(onChange: () => void): () => void {
     const { hash } = location;
     const link = /^#prihlaseni=([\w-]+)$/.exec(hash);
     const failure = RETURNS[hash];
-    if (!link && !failure && hash !== "#ucet") return;
+    if (!link && !failure && hash !== "#ucet" && hash !== "#zaplaceno") return;
     // The token must not stay in the history or in a copied address.
     history.replaceState(null, "", location.pathname + location.search);
     if (link) {
@@ -190,10 +276,18 @@ export function setupAccount(onChange: () => void): () => void {
       show("confirm");
     } else if (failure) show("login", failure, true);
     if (!dialog.open) dialog.showModal();
-    if (!link && !failure) void run(refresh);
+    if (link || failure) return;
+    void run(async () => {
+      await refresh();
+      if (hash === "#zaplaceno" && signedIn) {
+        setText(status, "account.paid");
+        onChange();
+      }
+    });
   }
 
   open.hidden = false;
+  document.getElementById("footer-withdraw")!.hidden = !PAYMENTS;
   open.addEventListener("click", openDialog);
   get("close").addEventListener("click", () => dialog.close());
   get("google").addEventListener("click", () => location.assign(`${API}/api/auth/google?lang=${getLang()}`));
@@ -208,7 +302,7 @@ export function setupAccount(onChange: () => void): () => void {
   });
   get("finish").addEventListener("click", () =>
     void run(async () => {
-      await post("verify", { token, lang: getLang() });
+      await post("auth/verify", { token, lang: getLang() });
       await refresh();
     }),
   );
@@ -233,14 +327,39 @@ export function setupAccount(onChange: () => void): () => void {
       onChange();
     });
   });
-  get("logout").addEventListener("click", () =>
-    void run(async () => {
-      await post("logout");
+  const signOut = (path: "logout" | "logout-all") =>
+    run(async () => {
+      await post(`auth/${path}`);
       code.value = pendingVoucher("");
       setUser(null);
       show("login", "account.signedOut");
-    }),
-  );
+    });
+  get("logout").addEventListener("click", () => void signOut("logout"));
+  get("logout-all").addEventListener("click", () => void signOut("logout-all"));
+  const orders = get<HTMLFormElement>("orders");
+  const organization = get<HTMLInputElement>("organization");
+  const invoice = get<HTMLFieldSetElement>("invoice");
+  const showInvoice = () => {
+    invoice.hidden = invoice.disabled = !organization.checked;
+  };
+  orders.addEventListener("change", showInvoice);
+  orders.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const plan = (e.submitter as HTMLButtonElement).value;
+    if (plan === "sub_school_yearly" && !organization.checked) {
+      organization.checked = true;
+      showInvoice();
+      setText(status, "account.schoolData");
+      invoice.querySelector("input")!.focus();
+      return;
+    }
+    const data = new FormData(orders);
+    const buyer = organization.checked
+      ? { kind: "organization", name: data.get("name"), address: data.get("address"), ico: data.get("ico") }
+      : { kind: "person" };
+    void toStripe("checkout", { plan, buyer, immediate: get<HTMLInputElement>("immediate").checked, lang: getLang() });
+  });
+  get("portal").addEventListener("click", () => void toStripe("portal"));
   // The link usually opens in another tab; the photo waits in this one.
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && view === "sent") void run(refresh);

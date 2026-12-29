@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Odstoupit od smlouvy | Zahraj noty</title>
+  <meta name="robots" content="noindex" />
+  <link rel="stylesheet" href="/src/info.css" />
+  <link rel="icon" href="./favicon.svg" />
+</head>
+<body><main><article>
+<header><a href="./">♫ Zahraj noty</a><h1 data-i18n="withdraw.title"></h1></header>
+<form id="withdraw">
+  <p data-i18n="withdraw.intro"></p>
+  <label><span data-i18n="withdraw.order"></span> <input name="order" maxlength="200" required aria-describedby="order-hint" /></label>
+  <p class="hint" id="order-hint" data-i18n="withdraw.orderHint"></p>
+  <label><span data-i18n="withdraw.name"></span> <input name="name" maxlength="100" autocomplete="name" required /></label>
+  <label><span data-i18n="withdraw.email"></span> <input name="email" type="email" maxlength="254" autocomplete="email" required /></label>
+  <p><strong data-i18n="withdraw.statement"></strong></p>
+  <button data-i18n="withdraw.confirm"></button>
+  <p id="withdraw-failed" class="note" role="alert" hidden><span data-i18n="withdraw.failed"></span> <a href="mailto:romanzdk@gmail.com">romanzdk@gmail.com</a></p>
+</form>
+<div id="withdraw-done" role="status" hidden>
+  <h2 tabindex="-1" data-i18n="withdraw.done"></h2>
+  <p id="withdraw-result"></p>
+  <p id="withdraw-mail"></p>
+  <blockquote id="withdraw-text"></blockquote>
+</div>
+<footer><a href="./" data-i18n="withdraw.back"></a> · <a href="podminky.html" data-i18n="footer.terms"></a> · <a href="privacy.html" data-i18n="footer.privacyLink"></a></footer>
+</article></main><script type="module" src="/src/withdrawal.ts"></script></body>
+</html>

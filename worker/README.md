@@ -14,12 +14,15 @@ flowchart LR
   worker --> d1[(D1 in the EU: accounts, sessions, daily sums)]
   worker --> resend[Resend: sign-in e-mails]
   worker --> google[Google: sign-in]
+  worker <-->|only when payments are on| stripe[Stripe: payments]
   owner[Owner] -->|prehled.html| worker
 ```
 
 - **Everybody** gets `FREE_LIMIT` songs (3) per browser, without signing up. The browser makes up a random id, so
   clearing the site data gives new songs; that is why there are also the limits below.
 - **People with an account** get `ACCOUNT_LIMIT` more songs (3), counted per account.
+- **Paying people** (payments are off, see [the setup](../docs/payments-setup.md)) read from their pack or up to 60 pages a month
+  of their subscription (`src/pricing.ts`), with their own `PAID_DAILY_LIMIT` (100) and `PAID_MONTHLY_LIMIT` (1000) for all of them together.
 - **Invited people** have a code, no robot check and `DAILY_LIMIT` readings (20) a day.
   After 10 failed checks per network (IPv4 address or IPv6 /64) in a UTC hour, all codes return 429 until the next hour.
 - **Cost control:** `IP_DAILY_LIMIT` readings (10) a day from one address without a code, and for everybody together,

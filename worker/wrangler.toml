@@ -16,6 +16,8 @@ APP_ORIGIN = "https://zahrajnoty.cz"
 ACCOUNT_LIMIT = "3"
 # Resend gives 100 e-mails a day to all apps of one account together.
 MAIL_DAILY_LIMIT = "40"
+# Selling songs; see docs/payments-setup.md before turning it on.
+PAYMENTS_ENABLED = "false"
 ALLOWED_ORIGINS = "https://zahrajnoty.cz,https://romanzdk.github.io,http://localhost:5173,http://localhost:4173"
 MODEL = "openai/gpt-6.2-sol"
 REASONING_EFFORT = "low"
@@ -30,6 +32,13 @@ TOTAL_DAILY_LIMIT = "30"
 # About 10 USD at an estimated 0.08 USD for a 12 Mpx phone photo (measured: 0.03 small image, 0.06 for 9 Mpx).
 # The hard stop is the monthly limit set on the OpenRouter key.
 TOTAL_MONTHLY_LIMIT = "125"
+# The same for those who pay, counted apart. About 80 USD a month, so raise the limit of the OpenRouter key before selling.
+PAID_DAILY_LIMIT = "100"
+PAID_MONTHLY_LIMIT = "1000"
+
+# Every hour: contracts and withdrawals not mailed, refunds not sent (does nothing while payments are off).
+[triggers]
+crons = ["17 * * * *"]
 
 # Invite codes ("code:<code>" -> name).
 # Create once: npx wrangler kv namespace create zahraj-mi-ai, then put its id here.
@@ -53,4 +62,5 @@ tag = "v1"
 new_sqlite_classes = ["DailyUsage"]
 
 # Secrets, not committed: npx wrangler secret put OPENROUTER_API_KEY (TURNSTILE_SECRET_KEY,
-# ADMIN_EMAIL for who sees prehled.html, and for accounts SESSION_SECRET, RESEND_API_KEY, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET)
+# ADMIN_EMAIL for who sees prehled.html, for accounts SESSION_SECRET, RESEND_API_KEY, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET;
+# for payments the STRIPE_ ones listed in docs/payments-setup.md)
