@@ -28,10 +28,28 @@ export interface Mail {
   text: string;
 }
 
-function message(lang: Lang, m: { subject: string; title: string; copy: string; button: string; url: string }): Mail {
+export function plain(html: string): string {
+  return html
+    .replace(/<li>/g, "- ")
+    .replace(/<br>\n?|<\/(p|h2|h3|li|blockquote)>/g, "\n")
+    .replace(/<h[23]>/g, "\n")
+    .replace(/<a href="(https?:[^"]*)">([^<]*)<\/a>/g, "$2 ($1)")
+    .replace(/<[^>]+>/g, "")
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&#39;", "'")
+    .replaceAll("&nbsp;", "\u00a0")
+    .replaceAll("&amp;", "&")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/** `html` goes in as it is, so everything a person typed must already be escaped in it. */
+function message(lang: Lang, m: { subject: string; title: string; copy: string; button: string; url: string; html?: string }): Mail {
   const link = escapeHtml(m.url);
   const { fallback, footer } = FRAME[lang];
-  const text = `${m.title}\n\n${m.copy}\n\n${m.button}: ${m.url}\n\nZahraj noty · zahrajnoty.cz\n${footer} https://romanzdk.com`;
+  const text = `${m.title}\n\n${m.copy}\n\n${m.button}: ${m.url}\n\n${m.html ? `${plain(m.html)}\n\n` : ""}Zahraj noty · zahrajnoty.cz\n${footer} https://romanzdk.com`;
   const html = `<!doctype html>
 <html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeHtml(m.subject)}</title></head>
@@ -43,7 +61,7 @@ function message(lang: Lang, m: { subject: string; title: string; copy: string; 
 <h1 style="font:bold 26px Georgia,serif;color:#1f5f5b;margin:0">${escapeHtml(m.title)}</h1>
 <p>${escapeHtml(m.copy)}</p>
 <p><a href="${link}" style="display:inline-block;background:#1f5f5b;color:white;padding:13px 22px;border-radius:30px;text-decoration:none;font-weight:bold">${escapeHtml(m.button)}</a></p>
-<p style="font-size:14px;overflow-wrap:anywhere;word-break:break-all">${fallback}<br><a style="color:#1f5f5b" href="${link}">${link}</a></p></td></tr>
+<p style="font-size:14px;overflow-wrap:anywhere;word-break:break-all">${fallback}<br><a style="color:#1f5f5b" href="${link}">${link}</a></p>${m.html ?? ""}</td></tr>
 <tr><td style="border-top:1px solid #f7f4ee;padding:20px 24px;font-size:14px"><a style="color:#1f5f5b" href="${HOME}">zahrajnoty.cz</a><br>${footer} <a style="color:#1f5f5b" href="https://romanzdk.com">romanzdk.com</a></td></tr>
 </table></td></tr></table></body></html>`;
   return { subject: m.subject, html, text };
@@ -89,25 +107,79 @@ export const welcome = (lang: Lang, songs: number): Mail =>
         },
   );
 
-export const paymentConfirmed = (lang: Lang, purchase: string): Mail =>
+/** Carries the whole contract, because the law wants the buyer to have it before the service starts. */
+export const contractConfirmed = (lang: Lang, order: string, purchase: string, contract: string): Mail =>
   message(
     lang,
     lang === "cs"
       ? {
-          subject: "Děkujeme za nákup v aplikaci Zahraj noty",
-          title: "Platba proběhla",
-          copy: `Nákup je připravený k použití: ${purchase}. Doklad ti pošle Stripe. Kdyby něco nesedělo, napiš mi.`,
+          subject: `Potvrzení objednávky ${order} – Zahraj noty`,
+          title: "Děkujeme, platba proběhla",
+          copy: `Koupeno: ${purchase}. Číslo objednávky je ${order}. Níže je celá smlouva s podmínkami, zprávu si schovej. Doklad ti pošle Stripe.`,
+          button: "Otevřít účet",
+          url: `${HOME}#ucet`,
+          html: contract,
+        }
+      : {
+          subject: `Order ${order} confirmed – Zahraj noty`,
+          title: "Thank you, payment received",
+          copy: `You bought: ${purchase}. Your order number is ${order}. The whole contract with the terms is below in Czech, the language it is made in. Please keep this message. Stripe sends you the receipt.`,
+          button: "Open the account",
+          url: `${HOME}#ucet`,
+          html: contract,
+        },
+  );
+
+export const renewalStopped = (lang: Lang, until: string): Mail =>
+  message(
+    lang,
+    lang === "cs"
+      ? {
+          subject: "Obnova předplatného Zahraj noty je zrušená",
+          title: "Předplatné se už neobnoví",
+          copy: `Další platba se nestrhne. Číst můžeš dál do ${until}, pak předplatné skončí.`,
           button: "Otevřít účet",
           url: `${HOME}#ucet`,
         }
       : {
-          subject: "Thank you for your purchase in Zahraj noty",
-          title: "Payment received",
-          copy: `Your purchase is ready to use: ${purchase}. Stripe sends you the receipt. If anything is wrong, write to me.`,
+          subject: "Your Zahraj noty subscription will not renew",
+          title: "The renewal is cancelled",
+          copy: `You will not be charged again. You can keep reading until ${until}, then the subscription ends.`,
           button: "Open the account",
           url: `${HOME}#ucet`,
         },
   );
+
+export const withdrawalReceived = (lang: Lang, statement: string, automatic: boolean): Mail => {
+  const html = `<blockquote style="margin:16px 0;padding:12px 16px;background:#f7f4ee">${escapeHtml(statement).replaceAll("\n", "<br>\n")}</blockquote>`;
+  return message(
+    lang,
+    lang === "cs"
+      ? {
+          subject: "Přijal jsem tvoje odstoupení od smlouvy – Zahraj noty",
+          title: "Odstoupení od smlouvy jsem přijal",
+          copy: automatic
+            ? "Nákup je ukončený a nic dalšího se nestrhne. Celou částku ti vracím stejným způsobem, jakým přišla, nejpozději do 14 dnů. Níže je přesné znění oznámení."
+            : "Oznámení posoudím osobně a výsledek ti napíšu. Níže je jeho přesné znění.",
+          button: "Otevřít aplikaci",
+          url: HOME,
+          html,
+        }
+      : {
+          subject: "Your withdrawal from the contract was received – Zahraj noty",
+          title: "I received your withdrawal",
+          copy: automatic
+            ? "The purchase has ended and nothing more will be charged. The full amount goes back the way it came, within 14 days. The exact text of the notice is below."
+            : "I will look at the notice in person and write to you with the result. Its exact text is below.",
+          button: "Open the app",
+          url: HOME,
+          html,
+        },
+  );
+};
+
+export const ownerNotice = (title: string, copy: string): Mail =>
+  message("cs", { subject: `[Zahraj noty] ${title}`, title, copy, button: "Otevřít Stripe", url: "https://dashboard.stripe.com/" });
 
 export const subscriptionCancelled = (lang: Lang): Mail =>
   message(
@@ -129,10 +201,11 @@ export const subscriptionCancelled = (lang: Lang): Mail =>
         },
   );
 
-export async function send(key: string, to: string, mail: Mail): Promise<void> {
+/** Resend sends mails with the same `once` a single time a day, so a retry cannot repeat one. */
+export async function send(key: string, to: string, mail: Mail, once?: string): Promise<void> {
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...(once ? { "Idempotency-Key": once } : {}) },
     body: JSON.stringify({ from: "Zahraj noty <ahoj@zahrajnoty.cz>", to, ...mail }),
     signal: AbortSignal.timeout(10_000),
   });

@@ -2,9 +2,9 @@
 
 Platby jsou vypnuté (`PAYMENTS_ENABLED = "false"`). Účty, e-maily i databáze už běží, tady jde jen o prodej. Nejdřív všechno vyzkoušej s testovacím Stripe a oddělenou testovací databází. Do Gitu ani do proměnných Vite nedávej tajné hodnoty.
 
-1. V adresáři `worker` spusť `npx wrangler d1 migrations apply zahraj-ucty --remote`. Přidá k účtům sloupce pro platby (`0002_billing.sql`). Dokud jsou platby vypnuté, Worker je nečte, takže na pořadí nasazení nezáleží.
-2. Ve Stripe vytvoř tři ceny v CZK podle [společné konfigurace](../worker/src/pricing.ts). Balíček je jednorázový, Učitelka měsíční a Celá MŠ roční. Při změně cen aktualizuj i ID ve Stripe. V portálu povol zrušení na konci období, změnu karty a doklady. Zapni odesílání účtenek a omezení na jedno předplatné na zákazníka. Nastav údaje pro faktury.
-3. Přidej [podepsaný webhook](https://docs.stripe.com/webhooks/signature) na `https://api.zahrajnoty.cz/api/billing/webhook`, verze [2025-03-31.basil](https://docs.stripe.com/changelog/basil/2025-03-31/deprecate-subscription-current-period-start-and-end). Vyber `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid` a `invoice.payment_failed`.
+1. V adresáři `worker` spusť `npx wrangler d1 migrations apply zahraj-ucty --remote`. Přidá sloupce k účtům a tabulky objednávek, odstoupení a rezervací (`0002_billing.sql`). Dokud jsou platby vypnuté, Worker je nečte, takže na pořadí nasazení nezáleží.
+2. Ve Stripe vytvoř tři ceny v CZK podle [společné konfigurace](../worker/src/pricing.ts). Balíček je jednorázový, Učitelka měsíční a Celá MŠ roční. Při změně cen aktualizuj i ID ve Stripe. V portálu povol zrušení na konci období, změnu karty a doklady. Zapni odesílání účtenek a omezení na jedno předplatné na zákazníka. Vyplň údaje prodávajícího (jméno, sídlo, IČO, kontakt); patička faktury s IČO a údaje školky se posílají z aplikace.
+3. Přidej [podepsaný webhook](https://docs.stripe.com/webhooks/signature) na `https://api.zahrajnoty.cz/api/billing/webhook`, verze [2025-03-31.basil](https://docs.stripe.com/changelog/basil/2025-03-31/deprecate-subscription-current-period-start-and-end). Vyber `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed` a `charge.refunded`.
 4. V `worker` nastav postupně:
 
    ```sh
@@ -16,7 +16,7 @@ Platby jsou vypnuté (`PAYMENTS_ENABLED = "false"`). Účty, e-maily i databáze
    ```
 
 5. Zkontroluj, že se ceny vyplatí. Jedno čtení stojí podle měření 0,03–0,08 USD (viz `worker/wrangler.toml`). Balíček to s rezervou pokryje, ale předplatné při plném využití ne: Učitelka může přečíst až 300 stránek měsíčně, Celá MŠ až 10 950 ročně.
-6. Zvyš rozpočet OpenRouteru a celkové limity `TOTAL_DAILY_LIMIT` a `TOTAL_MONTHLY_LIMIT`. Výchozích 30 čtení denně a 125 měsíčně platí pro všechny dohromady, jediná školka by je vyčerpala.
+6. Platící mají vlastní limity `PAID_DAILY_LIMIT` (100) a `PAID_MONTHLY_LIMIT` (1000 čtení dohromady, nejvýš asi 80 USD), oddělené od 30 čtení denně a 125 měsíčně pro ostatní. Zvyš podle nich měsíční limit klíče u OpenRouteru. Když se limit naplní, přijde ti e-mail.
 7. Přepni `PAYMENTS_ENABLED` v sekci vars na `"true"` a nasaď Worker. Pak nastav v GitHub Actions proměnnou `VITE_PAYMENTS_ENABLED=true` a sestav web. Náhled s atrapami služeb:
 
    ```sh
@@ -25,8 +25,23 @@ Platby jsou vypnuté (`PAYMENTS_ENABLED = "false"`). Účty, e-maily i databáze
    npm run test:e2e -- e2e/payments.spec.ts --project chromium
    ```
 
-8. Před ostrým spuštěním vyzkoušej tři nákupy, opakování webhooku, fakturu MŠ, selhání čtení, neúspěšnou obnovu a zrušení přes portál. Zkontroluj doručení e-mailů. Neúspěšné odeslání potvrzení vyžaduje ruční kontrolu. Refundace balíčku, vypořádání kreditů a zrušení účtu řeší provozovatel ručně. Po prvním prodeji nevypínej zpracování webhooků ani přístup platícím uživatelům.
+8. Před ostrým spuštěním vyzkoušej s testovacím Stripe:
+   - tři nákupy, u školky zkontroluj na faktuře název, sídlo, IČO a patičku, i na faktuře za další období,
+   - smlouvu v e-mailu: přijde před zapnutím nákupu, a když odeslání selže (třeba s neplatným `RESEND_API_KEY`), nákup čeká a po opravě ho do hodiny zapne `crons` z `wrangler.toml`,
+   - odstoupení u balíčku i předplatného: peníze se vrátí, předplatné hned skončí a přijde potvrzení,
+   - opakování webhooku, selhání čtení, neúspěšnou obnovu a zrušení přes portál.
+
+   Po prvním prodeji nevypínej zpracování webhooků ani přístup platícím.
+
+## Co zůstává na ruční vyřízení
+
+O všem z prvních dvou bodů ti přijde e-mail.
+
+- Odstoupení, které nejde vyřídit samo: organizace, neznámá objednávka, jiný e-mail než u nákupu nebo víc než 20 dní od zaplacení (14 dnů ze zákona a rezerva na víkendy a svátky). Přijetí se zákazníkovi potvrdí hned, výsledek mu napiš.
+- Smlouva, potvrzení nebo vrácení peněz, které se opakovaně nedaří. Server to zkouší každou hodinu.
+- Peníze vrácené ručně ve Stripe: balíček se zavře sám, předplatné musíš ve Stripe také zrušit.
+- Zrušení účtu a mazání zaplacených objednávek a odstoupení 3 roky po konci smlouvy. Samy se mažou jen nezaplacené objednávky po 30 dnech.
 
 ## Podklady k návrhu podmínek
 
-Autor implementace porovnal identifikaci a prohlášení o DPH s `pohadky/src/config/app.ts`, strukturu s `pohadky/src/app/podminky/page.tsx` a popis služby s kódem této větve. Údaje z rejstříků, smlouvy se zpracovateli ani nastavení externích služeb neověřil. Spotřebitelská část vychází z [průvodce ČOI](https://coi.gov.cz/pro-spotrebitele/spotrebitelsky-pruvodce/) a [postupu ADR](https://coi.gov.cz/informace-o-adr/casto-kladene-otazky-adr/). Plná refundace do 14 dnů i po zahájení čtení, sdílená školní schránka a oznámení změn 30 dnů předem jsou návrhy obchodních pravidel. Před prodejem potvrď tyto závazky, aktuální verzi podmínek, předání smlouvy na trvalém nosiči, postup online odstoupení a pravidla uchování a předávání osobních údajů s právníkem.
+Autor implementace porovnal identifikaci a prohlášení o DPH s `pohadky/src/config/app.ts`, strukturu s `pohadky/src/app/podminky/page.tsx` a popis služby s kódem této větve. Údaje z rejstříků, smlouvy se zpracovateli ani nastavení externích služeb neověřil. Spotřebitelská část vychází z [průvodce ČOI](https://coi.gov.cz/pro-spotrebitele/spotrebitelsky-pruvodce/) a [postupu ADR](https://coi.gov.cz/informace-o-adr/casto-kladene-otazky-adr/). Plná refundace do 14 dnů i po zahájení čtení, sdílená školní schránka a oznámení změn 30 dnů předem jsou návrhy obchodních pravidel. Před prodejem potvrď tyto závazky, aktuální verzi podmínek, podobu smlouvy v e-mailu a stránky pro odstoupení a pravidla uchování a předávání osobních údajů s právníkem.

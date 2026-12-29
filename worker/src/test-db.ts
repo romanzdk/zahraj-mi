@@ -17,6 +17,9 @@ export function database(migrations = ["0001_accounts.sql"]) {
           const row = stmt.get(...params);
           return (column ? row?.[column] : row) ?? null;
         },
+        async all() {
+          return { results: stmt.all(...params) };
+        },
         run() {
           return { meta: stmt.run(...params) };
         },

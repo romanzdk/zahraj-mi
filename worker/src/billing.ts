@@ -1,6 +1,10 @@
-import { currentUser, error, now, type AccountEnv } from "./auth.ts";
-import { paymentConfirmed, send, subscriptionCancelled, type Lang } from "./email-templates.ts";
-import { commitment, cost, label, TERMS_VERSION, tiers, type PaidPlan, type Plan, type SubscriptionPlan } from "./pricing.ts";
+import { currentUser, error, language, now, type AccountEnv } from "./auth.ts";
+import { contract, pragueDate, readBuyer, type Buyer } from "./contract.ts";
+import { renewalStopped, send, subscriptionCancelled, type Lang } from "./email-templates.ts";
+import { canWithdraw, confirm, newOrderId, packBalance, USABLE, withdraw, type Order } from "./orders.ts";
+import { commitment, TERMS_VERSION, tiers, type PaidPlan, type Plan, type SubscriptionPlan } from "./pricing.ts";
+import { stripe, verified } from "./stripe.ts";
+import { SELLER } from "./terms.ts";
 
 export interface Wallet {
   stripe_customer_id: string | null;
@@ -8,7 +12,11 @@ export interface Wallet {
   subscription_id: string | null;
   subscription_status: string | null;
   subscription_period_end: number | null;
-  credits: number;
+  subscription_ends: number;
+  /** Whether the contract of the current subscription was mailed and still holds. */
+  confirmed: number;
+  /** Songs left in packs, the ones being read right now included. */
+  songs: number;
 }
 
 /** The columns come with migration 0002, so nothing may ask for them while payments are off. */
@@ -16,249 +24,286 @@ export const paymentsOn = (env: AccountEnv) => env.PAYMENTS_ENABLED === "true" &
 
 export const wallet = (db: D1Database, user: string) =>
   db
-    .prepare("SELECT stripe_customer_id,plan,subscription_id,subscription_status,subscription_period_end,credits FROM users WHERE id=?")
+    .prepare(
+      `SELECT stripe_customer_id,plan,subscription_id,subscription_status,subscription_period_end,subscription_ends,
+       EXISTS(SELECT 1 FROM orders WHERE subscription_id=users.subscription_id AND ${USABLE}) AS confirmed,
+       (SELECT coalesce(sum(songs-used),0) FROM orders WHERE user_id=users.id AND ${USABLE}) AS songs
+       FROM users WHERE id=?`,
+    )
     .bind(user)
     .first<Wallet>();
 
 export function activePlan(w: Wallet): SubscriptionPlan | null {
   if (w.plan !== "sub_monthly" && w.plan !== "sub_school_yearly") return null;
   const paid = ["active", "trialing"].includes(w.subscription_status ?? "") && (w.subscription_period_end ?? 0) > now();
-  return paid ? w.plan : null;
+  return paid && w.confirmed ? w.plan : null;
 }
 
-export async function verified(raw: string, header: string, secret: string) {
-  const values = header.split(",").map((v) => v.trim().split("="));
-  const timestamp = values.find(([k]) => k === "t")?.[1];
-  if (!timestamp || !/^\d+$/.test(timestamp) || Math.abs(now() - Number(timestamp)) > 300) return false;
-  const encoder = new TextEncoder();
-  const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, [
-    "verify",
-  ]);
-  for (const [k, v] of values) {
-    if (k !== "v1" || !/^[a-f0-9]{64}$/i.test(v)) continue;
-    const signature = Uint8Array.from(v.match(/../g)!, (pair) => parseInt(pair, 16));
-    if (await crypto.subtle.verify("HMAC", key, signature, encoder.encode(timestamp + "." + raw))) return true;
-  }
-  return false;
-}
-
-async function stripe<T>(env: AccountEnv, path: string, data?: Record<string, string>, idempotency?: string) {
-  const headers = new Headers({
-    Authorization: "Bearer " + env.STRIPE_SECRET_KEY,
-    "Stripe-Version": "2025-03-31.basil",
-  });
-  if (idempotency) headers.set("Idempotency-Key", idempotency);
-  const response = await fetch("https://api.stripe.com/v1/" + path, {
-    headers,
-    method: data ? "POST" : "GET",
-    body: data ? new URLSearchParams(data) : undefined,
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!response.ok) throw new Error(`Stripe answered ${response.status}`);
-  return response.json<T>();
-}
 const prices = (env: AccountEnv) => ({
   pack_20: env.STRIPE_PRICE_PACK_20,
   sub_monthly: env.STRIPE_PRICE_SUB_MONTHLY,
   sub_school_yearly: env.STRIPE_PRICE_SUB_SCHOOL_YEARLY,
 });
+
 interface StripeObject {
   id: string;
   customer: string;
-  subscription?: string;
+  subscription?: string | null;
+  invoice?: string | null;
+  payment_intent?: string | null;
   parent?: { subscription_details?: { subscription: string } };
-  client_reference_id?: string;
-  metadata?: { plan?: PaidPlan; lang?: Lang };
-  mode?: string;
+  metadata?: { order?: string };
   payment_status?: string;
   amount_total?: number;
   currency?: string;
+  refunded?: boolean;
 }
 interface Subscription {
   customer: string;
   status: string;
+  cancel_at: number | null;
+  cancel_at_period_end: boolean;
   items: { data: { price: { id: string }; current_period_end: number }[] };
 }
+interface Subscriber {
+  id: string;
+  email: string;
+  subscription_id: string | null;
+  subscription_ends: number;
+}
+
+const orderBy = (db: D1Database, column: "id" | "subscription_id", value: string) =>
+  db.prepare(`SELECT * FROM orders WHERE ${column}=?`).bind(value).first<Order>();
+
+/** Stripe delivers events out of order, so the current subscription is read instead of the one in the event. */
+async function refresh(env: AccountEnv, db: D1Database, customer: string, sub: string, lang: Lang) {
+  const user = await db
+    .prepare("SELECT id,email,subscription_id,subscription_ends FROM users WHERE stripe_customer_id=?")
+    .bind(customer)
+    .first<Subscriber>();
+  if (!user || (user.subscription_id && user.subscription_id !== sub)) return;
+  const current = await stripe<Subscription>(env, "subscriptions/" + encodeURIComponent(sub));
+  const item = current.items.data[0];
+  const plan = (["sub_monthly", "sub_school_yearly"] as const).find((p) => prices(env)[p] && prices(env)[p] === item?.price.id);
+  if (!plan || current.customer !== customer || current.status === "canceled") return;
+  await db
+    .prepare(
+      `UPDATE users SET plan=?,subscription_status=?,subscription_period_end=?,subscription_id=?
+       WHERE id=? AND (subscription_id IS NULL OR subscription_id=?)`,
+    )
+    .bind(plan, current.status, item.current_period_end, sub, user.id, sub)
+    .run();
+  const ends = current.cancel_at ?? (current.cancel_at_period_end ? item.current_period_end : 0);
+  if (ends === user.subscription_ends) return;
+  // Saved only after the mail went out, so a failed one is sent when Stripe repeats the event.
+  if (ends && env.RESEND_API_KEY) await send(env.RESEND_API_KEY, user.email, renewalStopped(lang, pragueDate(ends, lang)), `ends-${sub}-${ends}`);
+  await db.prepare("UPDATE users SET subscription_ends=? WHERE id=? AND subscription_id=?").bind(ends, user.id, sub).run();
+}
+
+async function paid(env: AccountEnv, db: D1Database, o: StripeObject) {
+  if (!o.metadata?.order || o.payment_status !== "paid") return;
+  const order = await orderBy(db, "id", o.metadata.order);
+  if (!order) throw new Error(`paid order ${o.metadata.order} is missing`);
+  if (o.currency !== "czk" || o.amount_total !== tiers[order.plan].price * 100) throw new Error(`order ${order.id} was paid with a wrong amount`);
+  await db
+    .prepare("UPDATE orders SET paid_at=?,payment_intent=?,invoice_id=?,subscription_id=? WHERE id=? AND paid_at IS NULL")
+    .bind(now(), o.payment_intent ?? null, o.invoice ?? null, o.subscription ?? null, order.id)
+    .run();
+  if (o.subscription) await refresh(env, db, o.customer, o.subscription, order.lang);
+  if (!order.confirmed_at && !order.withdrawn_at && !order.refunded_at) await confirm(env, db, order);
+}
+
+async function ended(env: AccountEnv, db: D1Database, sub: string) {
+  const user = await db.prepare("SELECT id,email FROM users WHERE subscription_id=?").bind(sub).first<Subscriber>();
+  const result = await db
+    .prepare(
+      `UPDATE users SET plan='free',subscription_status='canceled',subscription_period_end=NULL,subscription_id=NULL,subscription_ends=0
+       WHERE subscription_id=?`,
+    )
+    .bind(sub)
+    .run();
+  const order = await orderBy(db, "subscription_id", sub);
+  // Who stepped back from the contract already has a mail that says it ended.
+  if (!user || !result.meta.changes || order?.withdrawn_at || !env.RESEND_API_KEY) return;
+  await send(env.RESEND_API_KEY, user.email, subscriptionCancelled(order?.lang ?? "cs"), `ended-${sub}`).catch((err: unknown) =>
+    console.log(JSON.stringify({ billingMail: String(err) })),
+  );
+}
+
 async function webhook(req: Request, env: AccountEnv, db: D1Database) {
   if (!env.STRIPE_WEBHOOK_SECRET) return error("payments_not_configured", 503);
   const raw = await req.text();
-  if (!(await verified(raw, req.headers.get("Stripe-Signature") ?? "", env.STRIPE_WEBHOOK_SECRET)))
-    return error("invalid_signature", 400);
+  if (!(await verified(raw, req.headers.get("Stripe-Signature") ?? "", env.STRIPE_WEBHOOK_SECRET))) return error("invalid_signature", 400);
   const {
-    id,
     type,
     data: { object: o },
-  } = JSON.parse(raw) as { id: string; type: string; data: { object: StripeObject } };
-  const ok = () => Response.json({ received: true });
-  if (await db.prepare("SELECT id FROM stripe_events WHERE id=?").bind(id).first()) return ok();
-  const checkout = type === "checkout.session.completed" || type === "checkout.session.async_payment_succeeded";
-  const deleted = type === "customer.subscription.deleted";
-  const invoice = type === "invoice.payment_failed" || type === "invoice.paid";
-  if (!checkout && !invoice && !deleted && type !== "customer.subscription.updated") return ok();
-  const user = await db
-    .prepare("SELECT id,email,subscription_id FROM users WHERE stripe_customer_id=?")
-    .bind(o.customer ?? null)
-    .first<{ id: string; email: string; subscription_id: string | null }>();
-  if (!user || (checkout && user.id !== o.client_reference_id)) return ok();
-  const lang: Lang = o.metadata?.lang === "en" ? "en" : "cs";
-  const bought = (plan: PaidPlan) => paymentConfirmed(lang, `${label(plan, lang)} · ${cost(plan, lang)}`);
-  let update: D1PreparedStatement;
-  let mail;
-  if (checkout && o.mode === "payment") {
-    if (
-      o.payment_status !== "paid" ||
-      o.metadata?.plan !== "pack_20" ||
-      o.currency !== "czk" ||
-      o.amount_total !== tiers.pack_20.price * 100
-    )
-      return ok();
-    update = db
-      .prepare("UPDATE users SET credits=credits+? WHERE id=? AND changes()=1")
-      .bind(tiers.pack_20.songs, user.id);
-    mail = bought("pack_20");
-  } else {
-    const sub = invoice
-      ? (o.parent?.subscription_details?.subscription ?? o.subscription)
-      : checkout
-        ? o.subscription
-        : o.id;
-    if (!sub || (user.subscription_id && user.subscription_id !== sub)) return ok();
-    if (deleted) {
-      update = db
-        .prepare(
-          `UPDATE users SET plan='free',subscription_status='canceled',subscription_period_end=NULL,subscription_id=NULL
-        WHERE id=? AND subscription_id=? AND changes()=1`,
-        )
-        .bind(user.id, sub);
-      mail = subscriptionCancelled(lang);
-    } else {
-      // Stripe delivers events out of order. Read the current subscription including its latest renewal.
-      const current = await stripe<Subscription>(env, "subscriptions/" + encodeURIComponent(sub));
-      const item = current.items.data[0];
-      const plan = (["sub_monthly", "sub_school_yearly"] as const).find(
-        (p) => prices(env)[p] && prices(env)[p] === item?.price.id,
-      );
-      if (!plan || current.customer !== o.customer || current.status === "canceled") return ok();
-      update = db
-        .prepare(
-          `UPDATE users SET plan=?,subscription_status=?,subscription_period_end=?,subscription_id=?
-        WHERE id=? AND (subscription_id IS NULL OR subscription_id=?) AND changes()=1`,
-        )
-        .bind(plan, current.status, item.current_period_end, sub, user.id, sub);
-      if (checkout && o.payment_status === "paid") mail = bought(plan);
+  } = JSON.parse(raw) as { type: string; data: { object: StripeObject } };
+  switch (type) {
+    case "checkout.session.completed":
+    case "checkout.session.async_payment_succeeded":
+      await paid(env, db, o);
+      break;
+    case "customer.subscription.deleted":
+      await ended(env, db, o.id);
+      break;
+    case "customer.subscription.updated":
+    case "invoice.paid":
+    case "invoice.payment_failed": {
+      const sub = type.startsWith("invoice.") ? (o.parent?.subscription_details?.subscription ?? o.subscription) : o.id;
+      if (sub) await refresh(env, db, o.customer, sub, (await orderBy(db, "subscription_id", sub))?.lang ?? "cs");
+      break;
     }
+    case "charge.refunded":
+      // A subscription given back by hand in Stripe goes on until it is cancelled there, and so does what was paid for it since.
+      if (o.refunded && o.payment_intent) {
+        await db
+          .prepare("UPDATE orders SET refunded_at=? WHERE payment_intent=? AND refunded_at IS NULL AND (subscription_id IS NULL OR withdrawn_at IS NOT NULL)")
+          .bind(now(), o.payment_intent)
+          .run();
+      }
   }
-  // The marker and conditional mutation share a D1 transaction, including concurrent retries.
-  const [, result] = await db.batch([
-    db.prepare("INSERT OR IGNORE INTO stripe_events VALUES(?,?,?,?)").bind(id, type, now(), checkout ? o.id : null),
-    update,
-  ]);
-  if (result.meta.changes && mail && env.RESEND_API_KEY) {
-    await send(env.RESEND_API_KEY, user.email, mail).catch((err: unknown) => console.log(JSON.stringify({ billingMail: String(err) })));
-  }
-  return ok();
+  return Response.json({ received: true });
 }
 
-export async function billing(req: Request, env: AccountEnv): Promise<Response> {
-  const db = env.DB;
-  const unavailable = () => error("payments_not_configured", 503);
-  if (!db || !env.STRIPE_SECRET_KEY || !paymentsOn(env)) return unavailable();
-  const path = new URL(req.url).pathname;
-  const mine = req.method === "GET" && path === "/api/billing/me";
-  if (req.method !== "POST" && !mine) return error("method", 405);
-  if (path === "/api/billing/webhook") return webhook(req, env, db);
-  const user = await currentUser(req, env);
-  const account = user && (await wallet(db, user.id));
-  if (!account) return error("unauthorized", 401);
-  if (mine) {
-    return Response.json({
-      plan: activePlan(account),
-      credits: await packBalance(db, user.id),
-      customer: !!account.stripe_customer_id,
-      subscribed: !!account.subscription_id,
-      unpaid: account.subscription_status === "past_due" || account.subscription_status === "unpaid",
-    });
+/** What the buyer sees about an order. */
+function summary(o: Order, account: Wallet) {
+  const state = o.withdrawn_at || o.refunded_at
+    ? "withdrawn"
+    : !o.confirmed_at
+      ? "waiting"
+      : o.subscription_id && o.subscription_id !== account.subscription_id
+        ? "ended"
+        : "active";
+  return { id: o.id, plan: o.plan, paid: o.paid_at, left: o.songs - o.used, state, withdraw: canWithdraw(o) };
+}
+
+/** Closes subscription checkouts still open elsewhere, or says no: two paid ones would charge the same person twice. */
+async function closeOpenCheckouts(env: AccountEnv, db: D1Database, user: string): Promise<boolean> {
+  const { results } = await db
+    .prepare("SELECT id,checkout_id FROM orders WHERE user_id=? AND paid_at IS NULL AND plan<>'pack_20' AND created_at>?")
+    .bind(user, now() - CHECKOUT_SECONDS)
+    .all<{ id: string; checkout_id: string | null }>();
+  for (const open of results) {
+    if (!open.checkout_id) return false;
+    // Stripe refuses to close one that is already paid.
+    const closed = await stripe(env, `checkout/sessions/${encodeURIComponent(open.checkout_id)}/expire`, {}).then(() => true, () => false);
+    if (!closed) return false;
+    await db.prepare("DELETE FROM orders WHERE id=? AND paid_at IS NULL").bind(open.id).run();
   }
-  const back = env.APP_ORIGIN + "/#ucet";
-  let customer = account.stripe_customer_id;
-  if (path === "/api/billing/portal") {
-    if (!customer) return error("no_customer", 400);
-    const { url } = await stripe<{ url: string }>(env, "billing_portal/sessions", { customer, return_url: back });
-    return Response.json({ url });
-  }
-  if (path !== "/api/billing/checkout") return error("not_found", 404);
-  const body = await req.json<{ plan: PaidPlan; immediate: boolean; lang?: unknown } | null>().catch(() => null);
+  return true;
+}
+/** Stripe keeps a checkout open for at least 30 minutes. */
+const CHECKOUT_SECONDS = 32 * 60;
+
+/** The school's name and number for the invoice. Stripe allows fields up to 40 and values up to 140 characters. */
+const invoiceFields = (buyer: Buyer, prefix: string): Record<string, string> => ({
+  [`${prefix}[footer]`]: `${SELLER.name}, IČO ${SELLER.ico}, ${SELLER.address}. Není plátce DPH.`,
+  ...(buyer.kind === "person"
+    ? {}
+    : Object.fromEntries(
+        [["Odběratel", buyer.name], ["Sídlo", buyer.address], ["IČO", buyer.ico]].flatMap(([name, value], i) => [
+          [`${prefix}[custom_fields][${i}][name]`, name],
+          [`${prefix}[custom_fields][${i}][value]`, value],
+        ]),
+      )),
+});
+
+async function checkout(req: Request, env: AccountEnv, db: D1Database, user: { id: string; email: string }, account: Wallet) {
+  const body = await req.json<{ plan: PaidPlan; immediate: boolean; lang?: unknown; buyer?: unknown } | null>().catch(() => null);
   if (!body || body.immediate !== true || !Object.hasOwn(prices(env), body.plan)) return error("invalid_order", 400);
-  const plan = body.plan;
-  const lang = body.lang === "en" ? "en" : "cs";
+  const { plan } = body;
+  const buyer = readBuyer(body.buyer);
+  if (!buyer || (plan === "sub_school_yearly" && buyer.kind === "person")) return error("invalid_buyer", 400);
+  const lang = language(body.lang);
   const price = prices(env)[plan];
-  if (!price || !env.STRIPE_WEBHOOK_SECRET) return unavailable();
+  if (!price || !env.STRIPE_WEBHOOK_SECRET || !env.RESEND_API_KEY) return error("payments_not_configured", 503);
   const pack = plan === "pack_20";
   if (!pack && account.subscription_id) return error("already_subscribed", 409);
+  if (!pack && !(await closeOpenCheckouts(env, db, user.id))) return error("payment_pending", 409);
+
+  let customer = account.stripe_customer_id;
   if (!customer) {
-    const created = await stripe<{ id: string }>(
-      env,
-      "customers",
-      { email: user.email, "metadata[user_id]": user.id },
-      "customer-" + user.id,
-    );
+    const created = await stripe<{ id: string }>(env, "customers", { email: user.email, "metadata[user_id]": user.id }, "customer-" + user.id);
     customer = created.id;
     await db.prepare("UPDATE users SET stripe_customer_id=? WHERE id=?").bind(customer, user.id).run();
   }
-  const { url } = await stripe<{ url: string }>(
-    env,
-    "checkout/sessions",
-    {
+  // Invoices of a subscription take the fields from the customer; an empty value clears those of an earlier order.
+  if (!pack) {
+    await stripe(env, "customers/" + encodeURIComponent(customer), {
+      ...(buyer.kind === "person" ? { "invoice_settings[custom_fields]": "" } : {}),
+      ...invoiceFields(buyer, "invoice_settings"),
+    });
+  }
+  const id = newOrderId();
+  const created = now();
+  const inserted = await db
+    .prepare(
+      `INSERT INTO orders(id,user_id,email,plan,lang,buyer,terms,contract,created_at,songs)
+       SELECT ?,?,?,?,?,?,?,?,?,? WHERE ? OR NOT EXISTS
+       (SELECT 1 FROM orders WHERE user_id=? AND paid_at IS NULL AND plan<>'pack_20' AND created_at>?)`,
+    )
+    .bind(
+      id, user.id, user.email, plan, lang, JSON.stringify(buyer), TERMS_VERSION,
+      contract({ id, email: user.email, plan, buyer, created }), created, pack ? tiers.pack_20.songs : 0,
+      Number(pack), user.id, created - CHECKOUT_SECONDS,
+    )
+    .run();
+  if (!inserted.meta.changes) return error("payment_pending", 409);
+  try {
+    const session = await stripe<{ id: string; url: string }>(env, "checkout/sessions", {
       customer,
       mode: pack ? "payment" : "subscription",
       client_reference_id: user.id,
-      "metadata[plan]": plan,
-      "metadata[immediate]": "true",
-      "metadata[terms]": TERMS_VERSION,
-      "metadata[lang]": lang,
+      "metadata[order]": id,
       "line_items[0][price]": price,
       "line_items[0][quantity]": "1",
       success_url: env.APP_ORIGIN + "/#zaplaceno",
-      cancel_url: back,
+      cancel_url: env.APP_ORIGIN + "/#ucet",
       locale: lang,
       billing_address_collection: "required",
       "custom_text[submit][message]": commitment(plan, lang),
       "customer_update[address]": "auto",
       "customer_update[name]": "auto",
       "tax_id_collection[enabled]": "true",
-      ...(pack ? { "invoice_creation[enabled]": "true" } : { "subscription_data[metadata][plan]": plan, "subscription_data[metadata][lang]": lang }),
-    },
-    pack ? undefined : `subscription-${user.id}-${plan}-${lang}-${Math.floor(now() / 1800)}`,
-  );
+      ...(pack
+        ? { submit_type: "pay", "invoice_creation[enabled]": "true", ...invoiceFields(buyer, "invoice_creation[invoice_data]") }
+        : { expires_at: String(created + 31 * 60) }),
+    }, "checkout-" + id);
+    await db.prepare("UPDATE orders SET checkout_id=? WHERE id=?").bind(session.id, id).run();
+    return Response.json({ url: session.url });
+  } catch (err) {
+    await db.prepare("DELETE FROM orders WHERE id=? AND paid_at IS NULL").bind(id).run();
+    throw err;
+  }
+}
+
+export async function billing(req: Request, env: AccountEnv): Promise<Response> {
+  const db = env.DB;
+  if (!db || !env.STRIPE_SECRET_KEY || !paymentsOn(env)) return error("payments_not_configured", 503);
+  const path = new URL(req.url).pathname;
+  const mine = req.method === "GET" && path === "/api/billing/me";
+  if (req.method !== "POST" && !mine) return error("method", 405);
+  if (path === "/api/billing/webhook") return webhook(req, env, db);
+  if (path === "/api/billing/withdraw") return withdraw(req, env, db);
+  const user = await currentUser(req, env);
+  const account = user && (await wallet(db, user.id));
+  if (!account) return error("unauthorized", 401);
+  if (mine) {
+    const { results } = await db.prepare("SELECT * FROM orders WHERE user_id=? AND paid_at IS NOT NULL ORDER BY paid_at DESC LIMIT 20").bind(user.id).all<Order>();
+    return Response.json({
+      plan: activePlan(account),
+      credits: await packBalance(db, user.id),
+      customer: !!account.stripe_customer_id,
+      subscribed: !!account.subscription_id,
+      unpaid: account.subscription_status === "past_due" || account.subscription_status === "unpaid",
+      renews: account.subscription_id && !account.subscription_ends ? account.subscription_period_end : null,
+      ends: account.subscription_ends || null,
+      orders: results.map((o) => summary(o, account)),
+    });
+  }
+  if (path === "/api/billing/checkout") return checkout(req, env, db, user, account);
+  if (path !== "/api/billing/portal") return error("not_found", 404);
+  if (!account.stripe_customer_id) return error("no_customer", 400);
+  const { url } = await stripe<{ url: string }>(env, "billing_portal/sessions", { customer: account.stripe_customer_id, return_url: env.APP_ORIGIN + "/#ucet" });
   return Response.json({ url });
-}
-
-export function packBalance(db: D1Database, user: string) {
-  return db
-    .prepare(
-      `SELECT credits-(SELECT count(*) FROM reservations WHERE user_id=users.id AND expires_at>?) AS balance
-    FROM users WHERE id=?`,
-    )
-    .bind(now(), user)
-    .first<number>("balance")
-    .then((n) => n ?? 0);
-}
-
-export async function reserve(db: D1Database, user: string) {
-  const id = crypto.randomUUID();
-  const [, result] = await db.batch([
-    db.prepare("DELETE FROM reservations WHERE expires_at<=?").bind(now()),
-    db
-      .prepare(
-        `INSERT INTO reservations SELECT ?,id,? FROM users WHERE id=? AND
-      credits>(SELECT count(*) FROM reservations WHERE user_id=users.id)`,
-      )
-      .bind(id, now() + 900, user),
-  ]);
-  if (!result.meta.changes) return null;
-  return async (success: boolean) => {
-    const release = db.prepare("DELETE FROM reservations WHERE id=?").bind(id);
-    if (!success) return release.run();
-    return db.batch([release, db.prepare("UPDATE users SET credits=credits-1 WHERE id=? AND changes()=1").bind(user)]);
-  };
 }

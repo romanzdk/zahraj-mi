@@ -34,7 +34,7 @@ const LINKS_PER_EMAIL = 3;
 
 export const now = () => Math.floor(Date.now() / 1000);
 export const error = (code: string, status: number) => Response.json({ error: code }, { status });
-const language = (value: unknown): Lang => (value === "en" ? "en" : "cs");
+export const language = (value: unknown): Lang => (value === "en" ? "en" : "cs");
 
 const encode = (data: Uint8Array) =>
   btoa(String.fromCharCode(...data)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
@@ -59,8 +59,10 @@ export async function currentUser(request: Request, env: AccountEnv): Promise<Us
     .first<User>();
 }
 
+export const EMAIL = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
+
 /** Counts one use and says whether it is still within the limit. */
-async function allowed(env: AccountEnv, key: string, max: number, seconds: number): Promise<boolean> {
+export async function allowed(env: AccountEnv, key: string, max: number, seconds: number): Promise<boolean> {
   const row = await env.DB!.prepare("INSERT INTO auth_limits VALUES (?, 1, ?) ON CONFLICT (bucket) DO UPDATE SET hits = hits + 1 RETURNING hits")
     .bind(`${await keyed(env, key)}:${Math.floor(now() / seconds)}`, now() + seconds)
     .first<{ hits: number }>();
@@ -99,7 +101,7 @@ async function requestLink(request: Request, env: AccountEnv): Promise<Response>
   if (!env.RESEND_API_KEY) return error("auth_not_configured", 503);
   const body = await request.json<{ email?: unknown; lang?: unknown } | null>().catch(() => null);
   const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
-  if (email.length > 254 || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email)) return error("bad_email", 400);
+  if (email.length > 254 || !EMAIL.test(email)) return error("bad_email", 400);
   const ip = network(request.headers.get("CF-Connecting-IP") ?? "");
   if (!(await allowed(env, `ip:${ip}`, LINKS_PER_IP, QUARTER)) || !(await allowed(env, `email:${email}`, LINKS_PER_EMAIL, QUARTER))) {
     return error("rate_limit", 429);
@@ -212,6 +214,12 @@ export async function auth(request: Request, env: AccountEnv): Promise<Response>
     case "POST /api/auth/logout": {
       const token = readCookie(request, "session");
       if (token) await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(await keyed(env, token)).run();
+      return new Response(null, { status: 204, headers: { "Set-Cookie": cookie("session", "", 0) } });
+    }
+    case "POST /api/auth/logout-all": {
+      const user = await currentUser(request, env);
+      if (!user) return error("unauthorized", 401);
+      await env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(user.id).run();
       return new Response(null, { status: 204, headers: { "Set-Cookie": cookie("session", "", 0) } });
     }
     case "POST /api/auth/magic-link":

@@ -96,3 +96,45 @@ blockquote {
   border-left: 0.3rem solid #d97706;
   padding-left: 1rem;
 }
+[hidden] {
+  display: none !important;
+}
+label {
+  display: block;
+  margin-top: 1rem;
+  font-weight: bold;
+}
+input {
+  display: block;
+  width: 100%;
+  margin-top: 0.3rem;
+  padding: 0.7rem;
+  border: 1px solid #6b7c79;
+  border-radius: 0.6rem;
+  font: inherit;
+}
+.hint {
+  margin: 0.3rem 0 0;
+  font-size: 0.95rem;
+}
+form button {
+  width: 100%;
+  padding: 0.8rem;
+  border: 0;
+  border-radius: 2rem;
+  background: #1f5f5b;
+  color: white;
+  font: inherit;
+  font-weight: bold;
+  cursor: pointer;
+}
+form button:disabled {
+  opacity: 0.6;
+}
+h2:focus {
+  outline: none;
+}
+#withdraw-text {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}

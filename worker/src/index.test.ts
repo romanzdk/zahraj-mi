@@ -62,6 +62,8 @@ function env(codes: Record<string, string> = { "abc123": "Jana" }, limit = "2", 
     IP_DAILY_LIMIT: "10",
     TOTAL_DAILY_LIMIT: "30",
     TOTAL_MONTHLY_LIMIT: "125",
+    PAID_DAILY_LIMIT: "100",
+    PAID_MONTHLY_LIMIT: "1000",
     KV: {
       get: async (k: string) => store.get(k) ?? null,
       put: async (k: string, v: string) => void store.set(k, v),
@@ -224,10 +226,13 @@ describe("reading without an invite", () => {
 
     it("reads from a pack after the free songs, charging only what was read, and lets a school share its limit", async () => {
       const { db, sql } = database(["0001_accounts.sql", "0002_billing.sql"]);
-      sql.exec("INSERT INTO users (id, email, created_at, credits) VALUES ('u', 'a@example.org', 1, 1)");
+      sql.exec("INSERT INTO users (id, email, created_at) VALUES ('u', 'a@example.org', 1)");
       sql.prepare("INSERT INTO sessions VALUES (?, 'u', 9999999999)").run(createHash("sha256").update("t:secret").digest("base64url"));
-      const e = signedIn({ DB: db, PAYMENTS_ENABLED: "true", ACCOUNT_LIMIT: "1", IP_DAILY_LIMIT: "1", TOTAL_DAILY_LIMIT: "100" });
-      const credits = () => sql.prepare("SELECT credits FROM users").get()?.credits;
+      const order = (id: string, plan: string, songs: number, sub: string | null) =>
+        sql.prepare("INSERT INTO orders (id, user_id, email, plan, lang, buyer, terms, contract, created_at, paid_at, confirmed_at, songs, subscription_id) VALUES (?, 'u', '', ?, 'cs', '{}', '', '', 1, 1, 1, ?, ?)").run(id, plan, songs, sub);
+      order("ZN-1", "pack_20", 1, null);
+      const e = signedIn({ DB: db, PAYMENTS_ENABLED: "true", ACCOUNT_LIMIT: "1", IP_DAILY_LIMIT: "1", TOTAL_DAILY_LIMIT: "0" });
+      const credits = () => sql.prepare("SELECT sum(songs - used) AS n FROM orders").get()?.n;
       stubServices();
       expect(await meAs(e, headers)).toMatchObject({ account: true, remaining: 2 });
       expect(await (await readAs(e)).json()).toMatchObject({ remaining: 1 });
@@ -243,12 +248,20 @@ describe("reading without an invite", () => {
       expect(credits()).toBe(0);
       expect((await readAs(e)).status).toBe(402);
 
-      sql.exec("UPDATE users SET credits = 5, plan = 'sub_school_yearly', subscription_status = 'active', subscription_period_end = 9999999999");
+      order("ZN-2", "pack_20", 5, null);
+      order("ZN-3", "sub_school_yearly", 0, "sub");
+      sql.exec("UPDATE users SET subscription_id = 'sub', plan = 'sub_school_yearly', subscription_status = 'active', subscription_period_end = 9999999999");
       expect(await meAs(e, headers)).toMatchObject({ daily: true, remaining: 30 });
       for (let i = 0; i < 30; i++) expect((await readAs(e)).status).toBe(200);
       const over = await readAs(e);
       expect([over.status, await over.json()]).toEqual([429, { error: "plan_limit" }]);
       expect(credits()).toBe(5);
+
+      sql.exec("UPDATE users SET plan = 'free'");
+      const busy = await readAs({ ...e, PAID_DAILY_LIMIT: "1" });
+      expect([busy.status, await busy.json()]).toEqual([503, { error: "busy" }]);
+      expect(credits()).toBe(5);
+      expect(waiting.splice(0)).toHaveLength(1);
     });
 
     it("lets Stripe in without an origin, but nobody else", async () => {

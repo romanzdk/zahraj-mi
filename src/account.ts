@@ -14,6 +14,19 @@ interface Purchases {
   customer: boolean;
   subscribed: boolean;
   unpaid: boolean;
+  /** Unix seconds of the next payment, or of the end once the renewal is cancelled. */
+  renews: number | null;
+  ends: number | null;
+  orders: Order[];
+}
+
+interface Order {
+  id: string;
+  plan: PaidPlan;
+  paid: number;
+  left: number;
+  state: "waiting" | "active" | "ended" | "withdrawn";
+  withdraw: boolean;
 }
 
 const HINT_KEY = "signedIn";
@@ -27,6 +40,8 @@ const ERRORS: Partial<Record<string, Key>> = {
   mail_busy: "account.mailBusy",
   bad_link: "account.badLink",
   already_subscribed: "account.alreadySubscribed",
+  invalid_buyer: "account.invalidBuyer",
+  payment_pending: "account.paymentPending",
   payments_not_configured: "account.payFailed",
 };
 
@@ -93,7 +108,6 @@ export function setupAccount(onChange: () => void): () => void {
     signedIn = user !== null;
     remember(signedIn);
     setText(open, user ? "account.open" : "account.signIn");
-    get("user").textContent = user?.email ?? "";
     if (changed) onChange();
   }
 
@@ -122,13 +136,33 @@ export function setupAccount(onChange: () => void): () => void {
 
   function renderPurchases(p: Purchases): void {
     const lang = getLang();
+    const date = (seconds: number) => new Date(seconds * 1000).toLocaleDateString(lang === "cs" ? "cs-CZ" : "en-GB", { dateStyle: "long" });
     const owned = [
       ...(p.plan ? [label(p.plan, lang)] : []),
       ...(p.credits ? [t("account.credits", { n: p.credits })] : []),
+      ...(p.plan && p.renews ? [t("account.renews", { date: date(p.renews) })] : []),
+      ...(p.ends ? [t("account.ends", { date: date(p.ends) })] : []),
       ...(p.unpaid ? [t("account.unpaid")] : []),
     ];
     get("plan").textContent = owned.join(" · ");
     get("portal").hidden = !p.customer;
+    get("logout-all").hidden = p.plan !== "sub_school_yearly";
+    get("history").hidden = !p.orders.length;
+    get("history").querySelector("ul")!.replaceChildren(
+      ...p.orders.map((o) => {
+        const item = document.createElement("li");
+        const state = o.state !== "active" ? t(`orders.${o.state}`) : o.plan === "pack_20" ? t("orders.left", { n: o.left }) : "";
+        item.textContent = [label(o.plan, lang), date(o.paid), o.id, state].filter(Boolean).join(" · ");
+        if (o.withdraw) {
+          const link = document.createElement("a");
+          link.className = "underlined";
+          link.textContent = t("withdraw.title");
+          link.href = `odstoupeni.html#${new URLSearchParams({ order: o.id, email: get("user").textContent ?? "" })}`;
+          item.append(document.createElement("br"), link);
+        }
+        return item;
+      }),
+    );
     get("offers").replaceChildren(
       ...(Object.keys(tiers) as Plan[])
         .filter((plan) => plan !== "free" && !(p.subscribed && plan !== "pack_20"))
@@ -164,6 +198,7 @@ export function setupAccount(onChange: () => void): () => void {
       throw err;
     });
     // Without the payments the account still works, at least for signing out.
+    get("user").textContent = user?.email ?? "";
     if (user && PAYMENTS) await call<Purchases>("/api/billing/me", {}).then(renderPurchases).catch(console.error);
     setUser(user);
     if (user) show("details");
@@ -228,6 +263,7 @@ export function setupAccount(onChange: () => void): () => void {
   }
 
   open.hidden = false;
+  document.getElementById("footer-withdraw")!.hidden = !PAYMENTS;
   open.addEventListener("click", openDialog);
   get("close").addEventListener("click", () => dialog.close());
   get("google").addEventListener("click", () => location.assign(`${API}/api/auth/google?lang=${getLang()}`));
@@ -246,17 +282,36 @@ export function setupAccount(onChange: () => void): () => void {
       await refresh();
     }),
   );
-  get("logout").addEventListener("click", () =>
-    void run(async () => {
-      await post("auth/logout");
+  const signOut = (path: "logout" | "logout-all") =>
+    run(async () => {
+      await post(`auth/${path}`);
       setUser(null);
       show("login", "account.signedOut");
-    }),
-  );
-  get<HTMLFormElement>("orders").addEventListener("submit", (e) => {
+    });
+  get("logout").addEventListener("click", () => void signOut("logout"));
+  get("logout-all").addEventListener("click", () => void signOut("logout-all"));
+  const orders = get<HTMLFormElement>("orders");
+  const organization = get<HTMLInputElement>("organization");
+  const invoice = get<HTMLFieldSetElement>("invoice");
+  const showInvoice = () => {
+    invoice.hidden = invoice.disabled = !organization.checked;
+  };
+  orders.addEventListener("change", showInvoice);
+  orders.addEventListener("submit", (e) => {
     e.preventDefault();
     const plan = (e.submitter as HTMLButtonElement).value;
-    void toStripe("checkout", { plan, immediate: get<HTMLInputElement>("immediate").checked, lang: getLang() });
+    if (plan === "sub_school_yearly" && !organization.checked) {
+      organization.checked = true;
+      showInvoice();
+      setText(status, "account.schoolData");
+      invoice.querySelector("input")!.focus();
+      return;
+    }
+    const data = new FormData(orders);
+    const buyer = organization.checked
+      ? { kind: "organization", name: data.get("name"), address: data.get("address"), ico: data.get("ico") }
+      : { kind: "person" };
+    void toStripe("checkout", { plan, buyer, immediate: get<HTMLInputElement>("immediate").checked, lang: getLang() });
   });
   get("portal").addEventListener("click", () => void toStripe("portal"));
   // The link usually opens in another tab; the photo waits in this one.

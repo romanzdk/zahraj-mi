@@ -16,9 +16,11 @@ async function signedIn(page: Page, purchases: object = {}, access: object = {},
     const path = new URL(request.url()).pathname.replace("/api/", "");
     const answer = (json: object) => route.fulfill({ headers: cors, json });
     if (path === "auth/me") return answer({ email: "anna@example.org" });
-    if (path === "billing/me") return answer({ plan: null, credits: 0, customer: false, subscribed: false, unpaid: false, ...purchases });
+    if (path === "billing/me") return answer({ plan: null, credits: 0, customer: false, subscribed: false, unpaid: false, renews: null, ends: null, orders: [], ...purchases });
     if (path === "me") return answer({ remaining: 3, siteKey: "site-key", account: true, ...access });
     orders.push({ path, body: request.postDataJSON() });
+    if (path === "billing/withdraw") return answer({ statement: "Oznamuji, že odstupuji.\nObjednávka: ZN-ABCDEFGH23", automatic: true, mailed: true });
+    if (path === "auth/logout-all") return answer({});
     return answer({ url: "https://checkout.invalid/" });
   });
   await page.route("https://checkout.invalid/**", (route) => route.fulfill({ contentType: "text/html", body: "Stripe" }));
@@ -49,6 +51,8 @@ test("nothing is offered for sale while payments are off", async ({ page }) => {
   await expect(page.locator("#account-user")).toHaveText("anna@example.org");
   await expect(page.locator("#account-orders")).toBeHidden();
   await expect(page.locator("#account-portal")).toBeHidden();
+  await expect(page.locator("#account-history")).toBeHidden();
+  await expect(page.locator("#footer-withdraw")).toBeHidden();
 });
 
 test.describe("while selling", () => {
@@ -71,7 +75,89 @@ test.describe("while selling", () => {
     await page.locator("#account-immediate").check();
     await offers.first().click();
     await expect(page).toHaveURL("https://checkout.invalid/");
-    expect(orders).toEqual([{ path: "billing/checkout", body: { plan: "pack_20", immediate: true, lang: "cs" } }]);
+    expect(orders).toEqual([{ path: "billing/checkout", body: { plan: "pack_20", buyer: { kind: "person" }, immediate: true, lang: "cs" } }]);
+  });
+
+  test("asks a kindergarten for its invoice details", async ({ page }) => {
+    const orders = await signedIn(page);
+    await page.setViewportSize({ width: 320, height: 900 });
+    await page.goto("./");
+    await page.locator("#account-open").click();
+    await page.locator("#account-terms").check();
+    await page.locator("#account-immediate").check();
+    const school = page.locator("#account-offers button").last();
+    await expect(page.locator("#account-invoice")).toBeHidden();
+    await school.click();
+    await expect(page.locator("#account-status")).toContainText("Doplň její údaje");
+    await expect(page.locator("#account-organization")).toBeChecked();
+    expect(orders).toEqual([]);
+    await page.getByLabel("Název organizace").fill("MŠ Sluníčko");
+    await page.getByLabel("Sídlo").fill("Školní 1, Praha");
+    await page.getByLabel("IČO").fill("25596641");
+    expect(await page.locator("#account").evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true);
+    await page.screenshot({ path: "test-results/screenshots/school.png" });
+    await school.click();
+    await expect(page).toHaveURL("https://checkout.invalid/");
+    expect(orders[0].body).toEqual({
+      plan: "sub_school_yearly",
+      buyer: { kind: "organization", name: "MŠ Sluníčko", address: "Školní 1, Praha", ico: "25596641" },
+      immediate: true,
+      lang: "cs",
+    });
+  });
+
+  test("lists the purchases and steps back from one", async ({ page }) => {
+    const paid = Date.UTC(2026, 11, 20, 12) / 1000;
+    const order = { plan: "pack_20", paid, left: 0, state: "active", withdraw: false };
+    const orders = await signedIn(page, {
+      plan: "sub_school_yearly", credits: 13, customer: true, subscribed: true, ends: paid + 86400,
+      orders: [
+        { ...order, id: "ZN-ABCDEFGH23", left: 13, withdraw: true },
+        { ...order, id: "ZN-ABCDEFGH24", state: "waiting" },
+        { ...order, id: "ZN-ABCDEFGH25", state: "withdrawn" },
+      ],
+    });
+    await page.setViewportSize({ width: 320, height: 900 });
+    await page.goto("./");
+    await expect(page.locator("#footer-withdraw")).toBeVisible();
+    await page.locator("#account-open").click();
+    await expect(page.locator("#account-plan")).toContainText("Předplatné skončí 21. prosince 2026");
+    const items = page.locator("#account-history li");
+    await expect(items).toHaveText([/20\. prosince 2026 · ZN-ABCDEFGH23 · zbývá 13/, /čeká na odeslání smlouvy/, /peníze se vracejí/]);
+    await expect(page.locator("#account-logout-all")).toBeVisible();
+    await page.locator("#account-history").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: "test-results/screenshots/history.png" });
+    await expect(items.getByRole("link")).toHaveCount(1);
+    await items.getByRole("link").click();
+
+    await expect(page).toHaveURL(/odstoupeni\.html$/);
+    await expect(page.getByLabel("Číslo objednávky")).toHaveValue("ZN-ABCDEFGH23");
+    await expect(page.getByLabel("E-mail")).toHaveValue("anna@example.org");
+    await page.getByRole("button", { name: "Potvrdit odstoupení od smlouvy" }).click();
+    expect(orders).toEqual([]);
+    await page.getByLabel("Jméno a příjmení").fill("Anna Nováková");
+    await page.screenshot({ path: "test-results/screenshots/withdraw.png", fullPage: true });
+    await page.getByRole("button", { name: "Potvrdit odstoupení od smlouvy" }).click();
+    await expect(page.getByRole("heading", { name: "Odstoupení jsem přijal" })).toBeFocused();
+    await expect(page.locator("#withdraw-text")).toContainText("ZN-ABCDEFGH23");
+    await page.screenshot({ path: "test-results/screenshots/withdrawn.png", fullPage: true });
+    expect(orders).toEqual([
+      { path: "billing/withdraw", body: { order: "ZN-ABCDEFGH23", name: "Anna Nováková", email: "anna@example.org", lang: "cs" } },
+    ]);
+  });
+
+  test("gives another way to step back when sending fails", async ({ page }) => {
+    await signedIn(page, {}, {}, "en");
+    await page.route("https://ai.invalid/api/billing/withdraw", (route) =>
+      route.request().method() === "OPTIONS" ? route.fallback() : route.fulfill({ status: 429, headers: cors, json: { error: "rate_limit" } }),
+    );
+    await page.goto("./odstoupeni.html");
+    await page.getByLabel("Order number").fill("a pack in December");
+    await page.getByLabel("Full name").fill("Anna Nováková");
+    await page.getByLabel("E-mail for").fill("anna@example.org");
+    await page.getByRole("button", { name: "Confirm the withdrawal" }).click();
+    await expect(page.getByRole("alert")).toContainText("Sending failed");
+    await expect(page.getByLabel("Order number")).toHaveValue("a pack in December");
   });
 
   test("shows a subscriber what they have and leads to the payments", async ({ page }) => {

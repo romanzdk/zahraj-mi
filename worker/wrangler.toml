@@ -32,6 +32,13 @@ TOTAL_DAILY_LIMIT = "30"
 # About 10 USD at an estimated 0.08 USD for a 12 Mpx phone photo (measured: 0.03 small image, 0.06 for 9 Mpx).
 # The hard stop is the monthly limit set on the OpenRouter key.
 TOTAL_MONTHLY_LIMIT = "125"
+# The same for those who pay, counted apart. About 80 USD a month, so raise the limit of the OpenRouter key before selling.
+PAID_DAILY_LIMIT = "100"
+PAID_MONTHLY_LIMIT = "1000"
+
+# Every hour: contracts and withdrawals not mailed, refunds not sent (does nothing while payments are off).
+[triggers]
+crons = ["17 * * * *"]
 
 # Invite codes ("code:<code>" -> name).
 # Create once: npx wrangler kv namespace create zahraj-mi-ai, then put its id here.

@@ -1,9 +1,10 @@
 import { DurableObject, waitUntil } from "cloudflare:workers";
 import { auth, currentUser, type AccountEnv } from "./auth.ts";
-import { activePlan, billing, packBalance, paymentsOn, reserve, wallet } from "./billing.ts";
+import { activePlan, billing, paymentsOn, wallet } from "./billing.ts";
 import { NoNotesError } from "./melody.ts";
 import { network } from "./network.ts";
 import { BudgetError, recognizeWithModel, TooLongError, type Spent } from "./openrouter.ts";
+import { catchUp, packBalance, reserve, tellOwner } from "./orders.ts";
 import { tiers, type SubscriptionPlan } from "./pricing.ts";
 
 export interface Env extends AccountEnv {
@@ -19,9 +20,12 @@ export interface Env extends AccountEnv {
   IP_DAILY_LIMIT: string;
   TOTAL_DAILY_LIMIT: string;
   TOTAL_MONTHLY_LIMIT: string;
+  /** The same for everybody who pays, so free readings cannot use up theirs. */
+  PAID_DAILY_LIMIT: string;
+  PAID_MONTHLY_LIMIT: string;
   /** "code:<invite code>" -> person's name. */
   KV: KVNamespace;
-  /** One object per invite code, visitor, IP address, and two for everybody together. */
+  /** One object per invite code, visitor, IP address, and two each for everybody who reads free and who pays. */
   USAGE: DurableObjectNamespace<DailyUsage>;
 }
 
@@ -177,10 +181,13 @@ async function ipCounter(env: Env, request: Request): Promise<Counter> {
 }
 
 /** The money brake: everybody together, failed readings included. */
-const totalCounters = (env: Env): Counter[] => [
-  { name: "all:day", period: today(), limit: Number(env.TOTAL_DAILY_LIMIT), keepDays: 3, error: "busy", status: 503 },
-  { name: "all:month", period: thisMonth(), limit: Number(env.TOTAL_MONTHLY_LIMIT), keepDays: 62, error: "busy", status: 503 },
-];
+const totalCounters = (env: Env, paid: boolean): Counter[] => {
+  const [who, day, month] = paid ? ["paid", env.PAID_DAILY_LIMIT, env.PAID_MONTHLY_LIMIT] : ["all", env.TOTAL_DAILY_LIMIT, env.TOTAL_MONTHLY_LIMIT];
+  return [
+    { name: `${who}:day`, period: today(), limit: Number(day), keepDays: 3, error: "busy", status: 503 },
+    { name: `${who}:month`, period: thisMonth(), limit: Number(month), keepDays: 62, error: "busy", status: 503 },
+  ];
+};
 
 /** Counts the reading in every counter, or in none and returns the one that is used up. */
 async function takeAll(env: Env, counters: Counter[]): Promise<Counter | null> {
@@ -253,7 +260,7 @@ export default {
     const money = user && paymentsOn(env) ? await wallet(env.DB!, user.id) : null;
     const plan = money && activePlan(money);
     // Songs from a pack wait until the account's free ones are used, and rest during a subscription.
-    const pack = user && !plan && money && money.credits > 0 ? user.id : null;
+    const pack = user && !plan && money && money.songs > 0 ? user.id : null;
     const person = code ? inviteCounter(env, code)
       : user && plan ? subscriptionCounter(user.id, plan)
       : user ? accountCounter(env, user.id)
@@ -284,11 +291,15 @@ export default {
       const full = await takeAll(env, [
         ...(free ? [person] : []),
         ...(code || plan || pack ? [] : [await ipCounter(env, request)]),
-        ...totalCounters(env),
+        ...totalCounters(env, !!(plan || pack)),
       ]);
       if (full) {
         await settlePack?.(false);
-        console.log(JSON.stringify({ limit: full.name.startsWith("all:") ? full.name : full.error }));
+        const total = /^(all|paid):/.test(full.name);
+        console.log(JSON.stringify({ limit: total ? full.name : full.error }));
+        if (total && (plan || pack)) {
+          waitUntil(tellOwner(env, `${full.name}-${today()}`, "Vyčerpaný limit pro platící", `Počítadlo ${full.name} je na limitu ${full.limit}. Platící teď nemohou číst, zvyš PAID_ limit ve wrangler.toml.`));
+        }
         return json({ error: full.error }, full.status);
       }
       const who = name ?? (user ? "account" : "visitor");
@@ -339,5 +350,9 @@ export default {
     }
 
     return json({ error: "not_found" }, 404);
+  },
+
+  async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
+    if (paymentsOn(env)) await catchUp(env, env.DB!);
   },
 } satisfies ExportedHandler<Env>;

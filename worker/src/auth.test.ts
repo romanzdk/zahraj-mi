@@ -74,6 +74,18 @@ describe("sign-in link", () => {
     expect(await user(cookie)).toBeNull();
   });
 
+  it("signs out every device of the account at once", async () => {
+    const signIn = async (email: string) => {
+      await askLink(email);
+      return cookieOf(await post("verify", { token: lastToken() }), "session").split(";")[0];
+    };
+    const [phone, laptop, other] = [await signIn("a@example.org"), await signIn("a@example.org"), await signIn("b@example.org")];
+    expect((await post("logout-all", {})).status).toBe(401);
+    expect((await post("logout-all", {}, { Cookie: phone })).status).toBe(204);
+    expect([await user(phone), await user(laptop)]).toEqual([null, null]);
+    expect(await user(other)).not.toBeNull();
+  });
+
   it("expires after 15 minutes and the session after 30 days", async () => {
     vi.useFakeTimers({ now: Date.UTC(2026, 11, 29), toFake: ["Date"] });
     await askLink();
