@@ -1,7 +1,7 @@
 import { currentUser, error, language, now, type AccountEnv } from "./auth.ts";
 import { contract, pragueDate, readBuyer, type Buyer } from "./contract.ts";
 import { renewalStopped, send, subscriptionCancelled, type Lang } from "./email-templates.ts";
-import { canWithdraw, confirm, newOrderId, packBalance, USABLE, withdraw, type Order } from "./orders.ts";
+import { alertGiftRefund, canWithdraw, confirm, newOrderId, packBalance, USABLE, withdraw, type Order } from "./orders.ts";
 import { commitment, TERMS_VERSION, tiers, type PaidPlan, type Plan, type SubscriptionPlan } from "./pricing.ts";
 import { stripe, verified } from "./stripe.ts";
 import { SELLER } from "./terms.ts";
@@ -40,6 +40,7 @@ export function activePlan(w: Wallet): SubscriptionPlan | null {
 }
 
 const prices = (env: AccountEnv) => ({
+  gift_20: env.STRIPE_PRICE_GIFT_20,
   pack_20: env.STRIPE_PRICE_PACK_20,
   sub_monthly: env.STRIPE_PRICE_SUB_MONTHLY,
   sub_school_yearly: env.STRIPE_PRICE_SUB_SCHOOL_YEARLY,
@@ -156,10 +157,15 @@ async function webhook(req: Request, env: AccountEnv, db: D1Database) {
     case "charge.refunded":
       // A subscription given back by hand in Stripe goes on until it is cancelled there, and so does what was paid for it since.
       if (o.refunded && o.payment_intent) {
-        await db
-          .prepare("UPDATE orders SET refunded_at=? WHERE payment_intent=? AND refunded_at IS NULL AND (subscription_id IS NULL OR withdrawn_at IS NOT NULL)")
-          .bind(now(), o.payment_intent)
-          .run();
+        // A charge can be refunded before Checkout sends its completion event.
+        const refunded = await db.prepare(
+          `UPDATE orders SET refunded_at=? WHERE refunded_at IS NULL AND (subscription_id IS NULL OR withdrawn_at IS NOT NULL)
+           AND (payment_intent=? OR (plan='gift_20' AND payment_intent IS NULL AND id=?)) RETURNING id, plan`,
+        ).bind(now(), o.payment_intent, o.metadata?.order ?? null).first<Pick<Order, "id" | "plan">>();
+        if (refunded?.plan === "gift_20" && await db.prepare("SELECT redeemed_at FROM vouchers WHERE order_id=?").bind(refunded.id).first("redeemed_at")) {
+          await alertGiftRefund(env, db, refunded.id).catch((err: unknown) =>
+            console.log(JSON.stringify({ giftRefund: refunded.id, error: String(err) })));
+        }
       }
   }
   return Response.json({ received: true });
@@ -180,7 +186,7 @@ function summary(o: Order, account: Wallet) {
 /** Closes subscription checkouts still open elsewhere, or says no: two paid ones would charge the same person twice. */
 async function closeOpenCheckouts(env: AccountEnv, db: D1Database, user: string): Promise<boolean> {
   const { results } = await db
-    .prepare("SELECT id,checkout_id FROM orders WHERE user_id=? AND paid_at IS NULL AND plan<>'pack_20' AND created_at>?")
+    .prepare("SELECT id,checkout_id FROM orders WHERE user_id=? AND paid_at IS NULL AND plan IN ('sub_monthly','sub_school_yearly') AND created_at>?")
     .bind(user, now() - CHECKOUT_SECONDS)
     .all<{ id: string; checkout_id: string | null }>();
   for (const open of results) {
@@ -217,9 +223,9 @@ async function checkout(req: Request, env: AccountEnv, db: D1Database, user: { i
   const lang = language(body.lang);
   const price = prices(env)[plan];
   if (!price || !env.STRIPE_WEBHOOK_SECRET || !env.RESEND_API_KEY) return error("payments_not_configured", 503);
-  const pack = plan === "pack_20";
-  if (!pack && account.subscription_id) return error("already_subscribed", 409);
-  if (!pack && !(await closeOpenCheckouts(env, db, user.id))) return error("payment_pending", 409);
+  const oneOff = plan === "pack_20" || plan === "gift_20";
+  if (!oneOff && account.subscription_id) return error("already_subscribed", 409);
+  if (!oneOff && !(await closeOpenCheckouts(env, db, user.id))) return error("payment_pending", 409);
 
   let customer = account.stripe_customer_id;
   if (!customer) {
@@ -228,7 +234,7 @@ async function checkout(req: Request, env: AccountEnv, db: D1Database, user: { i
     await db.prepare("UPDATE users SET stripe_customer_id=? WHERE id=?").bind(customer, user.id).run();
   }
   // Invoices of a subscription take the fields from the customer; an empty value clears those of an earlier order.
-  if (!pack) {
+  if (!oneOff) {
     await stripe(env, "customers/" + encodeURIComponent(customer), {
       ...(buyer.kind === "person" ? { "invoice_settings[custom_fields]": "" } : {}),
       ...invoiceFields(buyer, "invoice_settings"),
@@ -240,19 +246,19 @@ async function checkout(req: Request, env: AccountEnv, db: D1Database, user: { i
     .prepare(
       `INSERT INTO orders(id,user_id,email,plan,lang,buyer,terms,contract,created_at,songs)
        SELECT ?,?,?,?,?,?,?,?,?,? WHERE ? OR NOT EXISTS
-       (SELECT 1 FROM orders WHERE user_id=? AND paid_at IS NULL AND plan<>'pack_20' AND created_at>?)`,
+       (SELECT 1 FROM orders WHERE user_id=? AND paid_at IS NULL AND plan IN ('sub_monthly','sub_school_yearly') AND created_at>?)`,
     )
     .bind(
       id, user.id, user.email, plan, lang, JSON.stringify(buyer), TERMS_VERSION,
-      contract({ id, email: user.email, plan, buyer, created }), created, pack ? tiers.pack_20.songs : 0,
-      Number(pack), user.id, created - CHECKOUT_SECONDS,
+      contract({ id, email: user.email, plan, buyer, created }), created, plan === "pack_20" ? tiers.pack_20.songs : 0,
+      Number(oneOff), user.id, created - CHECKOUT_SECONDS,
     )
     .run();
   if (!inserted.meta.changes) return error("payment_pending", 409);
   try {
     const session = await stripe<{ id: string; url: string }>(env, "checkout/sessions", {
       customer,
-      mode: pack ? "payment" : "subscription",
+      mode: oneOff ? "payment" : "subscription",
       client_reference_id: user.id,
       "metadata[order]": id,
       "line_items[0][price]": price,
@@ -265,8 +271,8 @@ async function checkout(req: Request, env: AccountEnv, db: D1Database, user: { i
       "customer_update[address]": "auto",
       "customer_update[name]": "auto",
       "tax_id_collection[enabled]": "true",
-      ...(pack
-        ? { submit_type: "pay", "invoice_creation[enabled]": "true", ...invoiceFields(buyer, "invoice_creation[invoice_data]") }
+      ...(oneOff
+        ? { submit_type: "pay", "payment_intent_data[metadata][order]": id, "invoice_creation[enabled]": "true", ...invoiceFields(buyer, "invoice_creation[invoice_data]") }
         : { expires_at: String(created + 31 * 60) }),
     }, "checkout-" + id);
     await db.prepare("UPDATE orders SET checkout_id=? WHERE id=?").bind(session.id, id).run();

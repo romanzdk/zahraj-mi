@@ -19,6 +19,7 @@ export interface AccountEnv {
   STRIPE_SECRET_KEY?: string;
   STRIPE_WEBHOOK_SECRET?: string;
   STRIPE_PRICE_PACK_20?: string;
+  STRIPE_PRICE_GIFT_20?: string;
   STRIPE_PRICE_SUB_MONTHLY?: string;
   STRIPE_PRICE_SUB_SCHOOL_YEARLY?: string;
   /** Who sees the overview; nobody without it. */

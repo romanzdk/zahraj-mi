@@ -180,7 +180,7 @@ export function setupAccount(onChange: () => void): () => void {
     );
     get("offers").replaceChildren(
       ...(Object.keys(tiers) as Plan[])
-        .filter((plan) => plan !== "free" && !(p.subscribed && plan !== "pack_20"))
+        .filter((plan) => plan !== "free" && !(p.subscribed && plan.startsWith("sub_")))
         .map((plan) => {
           const button = document.createElement("button");
           button.type = "submit";

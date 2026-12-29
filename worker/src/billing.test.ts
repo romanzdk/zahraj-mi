@@ -1,3 +1,4 @@
+import { balance, claim } from "./vouchers.ts";
 import { createHash, createHmac } from "node:crypto";
 import { afterEach, expect, it, vi } from "vitest";
 import { now } from "./auth.ts";
@@ -16,7 +17,7 @@ const sign = (raw: string, time = now()) => `t=${time},v1=${createHmac("sha256",
 const base = "https://api.zahrajnoty.cz/api/billing/";
 const school = { kind: "organization", name: "MŠ <Sluníčko>", address: "Dlouhá 1, Praha", ico: "25596641" };
 
-interface MailBody { to: string; subject: string; html: string; text: string }
+interface MailBody { attachments?: { filename: string; content: string }[]; to: string; subject: string; html: string; text: string }
 
 function fixture() {
   const { db, sql } = database();
@@ -34,6 +35,7 @@ function fixture() {
     STRIPE_PRICE_SUB_MONTHLY: "price_month",
     STRIPE_PRICE_SUB_SCHOOL_YEARLY: "price_school",
     STRIPE_PRICE_PACK_20: "price_pack",
+    STRIPE_PRICE_GIFT_20: "price_gift",
     SESSION_SECRET: "key",
   };
   const mails: MailBody[] = [];
@@ -77,7 +79,7 @@ function fixture() {
   };
   const session = (id: string, plan = "pack_20") => ({
     id: "cs", metadata: { order: id }, payment_status: "paid", currency: "czk",
-    ...(plan === "pack_20" ? { amount_total: 8900, payment_intent: "pi", invoice: "in" } : { amount_total: plan === "sub_monthly" ? 14900 : 149000, payment_intent: null, invoice: "in", subscription: "sub" }),
+    ...(plan === "pack_20" || plan === "gift_20" ? { amount_total: 8900, payment_intent: "pi", invoice: "in" } : { amount_total: plan === "sub_monthly" ? 14900 : 149000, payment_intent: null, invoice: "in", subscription: "sub" }),
   });
   const withdraw = (id: string, over: object = {}, cookie = "") => post("withdraw", { name: "Jana Nováková", email: "a@example.org", order: id, ...over }, cookie);
   return { db, sql, env, event, post, mine, order, buy, session, withdraw, mails, calls, service };
@@ -300,4 +302,107 @@ it("forgets unpaid orders after a month and keeps paid ones when the account goe
   sql.exec("DELETE FROM users");
   expect(sql.prepare("SELECT count(*) AS n FROM orders").get()?.n).toBe(1);
   expect(order(kept)).toMatchObject({ user_id: null, email: "a@example.org" });
+});
+
+const gift = (sql: ReturnType<typeof database>["sql"]) =>
+  sql.prepare("SELECT * FROM vouchers").get() as { code: string; expires_at: number; voided_at: number | null };
+
+it("sells a single printable gift, without crediting its buyer on payment or replay", async () => {
+  const { db, sql, buy, calls, mails, mine, event, session, post } = fixture();
+  expect((await post("checkout", { plan: "gift_20" }, "")).status).toBe(401);
+  const id = await buy("gift_20", {}, false);
+  expect(gift(sql)).toBeUndefined();
+  expect(calls.at(-1)?.body).toMatchObject({ mode: "payment", "line_items[0][price]": "price_gift" });
+  await event("checkout.session.completed", session(id, "gift_20"));
+  await event("checkout.session.async_payment_succeeded", session(id, "gift_20"));
+  expect(mails).toHaveLength(1);
+  const { code } = gift(sql);
+  expect(code).toMatch(/^[A-Z2-9]{4}(-[A-Z2-9]{4}){2}$/);
+  expect(mails[0].html).toContain(terms());
+  expect(mails[0].text).toContain("https://zahrajnoty.cz/#poukaz=" + code);
+  const pdf = atob(mails[0].attachments![0].content);
+  expect(pdf.startsWith("%PDF-")).toBe(true);
+  expect(pdf).toContain(code);
+  expect(pdf.slice(Number(pdf.split("startxref\n")[1].split("\n")[0]))).toMatch(/^xref/);
+  expect((await mine()).credits).toBe(0);
+  expect(await balance(db, "u")).toBe(0);
+  sql.exec("INSERT INTO users(id,email,created_at) VALUES('recipient','b@example.org',1)");
+  expect(await claim(db, "recipient", code)).toBe(true);
+  expect(await claim(db, "u", code)).toBe(false);
+  sql.exec("UPDATE vouchers SET expires_at=1");
+  expect(await balance(db, "recipient")).toBe(20);
+});
+
+it("retries the same card and contract after mail failure, clamping six months to February", async () => {
+  const { db, sql, buy, service, mails, env, event, session } = fixture();
+  using _clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2028-08-31T12:00Z"));
+  sql.exec("UPDATE sessions SET expires_at=2000000000");
+  const id = await buy("gift_20", {}, false);
+  service.mail = 503;
+  await expect(event("checkout.session.completed", session(id, "gift_20"))).rejects.toThrow();
+  const first = gift(sql);
+  expect(first.expires_at).toBe(Date.parse("2029-02-28T12:00Z") / 1000);
+  service.mail = 200;
+  await catchUp(env, db);
+  expect(atob(mails[0].attachments![0].content)).toContain(first.code);
+  expect(sql.prepare("SELECT count(*) n FROM vouchers").get()?.n).toBe(1);
+});
+
+it.each(["stripe", "withdraw"])("voids an unused gift on %s and blocks late redemption", async (source) => {
+  const { db, sql, buy, event, withdraw, order } = fixture();
+  const id = await buy("gift_20");
+  if (source === "stripe") await event("charge.refunded", { refunded: true, payment_intent: "pi" });
+  else await withdraw(id);
+  expect(order(id).refunded_at).toBeTruthy();
+  expect(gift(sql).voided_at).toBeTruthy();
+  expect(await claim(db, "u", gift(sql).code)).toBe(false);
+});
+
+it.each(["stripe", "withdraw"])("alerts the administrator on %s of a redeemed gift", async (source) => {
+  const { db, sql, buy, event, withdraw, calls, mails, env } = fixture();
+  Object.assign(env, { ADMIN_EMAIL: "admin@example.org" });
+  const id = await buy("gift_20");
+  await claim(db, "u", gift(sql).code);
+  if (source === "stripe") await event("charge.refunded", { refunded: true, payment_intent: "pi" });
+  else expect(await (await withdraw(id)).json()).toMatchObject({ automatic: false });
+  expect(mails.at(-1)).toMatchObject({ to: "admin@example.org", text: expect.stringContaining(id) });
+  expect(mails.at(-1)?.text).toContain("uplatněn");
+  expect(calls.some(c => c.path === "refunds")).toBe(false);
+  expect(await balance(db, "u")).toBe(20);
+});
+
+it("does not issue a gift when Stripe reports its refund before checkout completion", async () => {
+  const { sql, buy, event, session, mails } = fixture();
+  const id = await buy("gift_20", {}, false);
+  await event("charge.refunded", { refunded: true, payment_intent: "pi", metadata: { order: id } });
+  await event("checkout.session.completed", session(id, "gift_20"));
+  expect(gift(sql)).toBeUndefined();
+  expect(mails).toHaveLength(0);
+});
+
+it("keeps a withdrawn code void while a failed Stripe refund is retried", async () => {
+  const { sql, db, env, buy, service, withdraw, order } = fixture();
+  const id = await buy("gift_20");
+  service.refund = 500;
+  await withdraw(id);
+  expect(order(id).refunded_at).toBeNull();
+  expect(await claim(db, "u", gift(sql).code)).toBe(false);
+  service.refund = 200;
+  await catchUp(env, db);
+  expect(order(id).refunded_at).toBeTruthy();
+});
+
+it("retries a redeemed gift alert after a mail outage and ignores subsequent duplicates", async () => {
+  const { sql, db, env, buy, service, event, mails } = fixture();
+  const id = await buy("gift_20");
+  await claim(db, "u", gift(sql).code);
+  const notify = () => event("charge.refunded", { refunded: true, payment_intent: "pi" });
+  service.mail = 503;
+  await notify();
+  service.mail = 200;
+  await catchUp(env, db);
+  await notify();
+  await catchUp(env, db);
+  expect(mails).toHaveLength(2);
+  expect(mails[1].text).toContain(id);
 });

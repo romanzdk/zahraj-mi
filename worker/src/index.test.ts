@@ -257,6 +257,19 @@ describe("reading without an invite", () => {
       }
     });
 
+    it("spends the account allowance, then the pack, then redeemed songs", async () => {
+      stubServices();
+      const e = signedIn({ ...owner, PAYMENTS_ENABLED: "true", ACCOUNT_LIMIT: "1" });
+      await post(e, voucher, { code: await generate(e) });
+      await e.DB!.prepare(`INSERT INTO orders(id,user_id,email,plan,lang,buyer,terms,contract,created_at,paid_at,confirmed_at,songs)
+        VALUES ('ZN-1','u','','pack_20','cs','{}','','',1,1,1,1)`).run();
+      expect(await meAs(e, headers)).toMatchObject({ remaining: 4 });
+      for (const remaining of [3, 2, 1, 0]) {
+        expect(await (await readAs(e)).json()).toMatchObject({ remaining });
+        expect(await account(e)).toMatchObject({ bonusSongs: Math.min(remaining, 2) });
+      }
+    });
+
     it("uses free songs before credits and never overspends concurrent reads", async () => {
       stubServices();
       const e = signedIn(owner);

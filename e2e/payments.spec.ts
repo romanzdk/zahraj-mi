@@ -34,13 +34,13 @@ async function signedIn(page: Page, purchases: object = {}, access: object = {},
 
 test("pricing and terms are readable without signing in", async ({ page }) => {
   await page.goto("./cenik.html");
-  await expect(page.locator("section")).toHaveCount(4);
+  await expect(page.locator("section")).toHaveCount(5);
   const schema = JSON.parse(await page.locator('script[type="application/ld+json"]').innerText());
-  expect(schema.offers.map((offer: { price: number }) => offer.price)).toEqual([0, 89, 149, 1490]);
+  expect(schema.offers.map((offer: { price: number }) => offer.price)).toEqual([0, 89, 89, 149, 1490]);
   await expect(page.getByText(/Placené tarify připravujeme/)).toHaveCount(selling ? 0 : 1);
   await page.getByRole("link", { name: "Obchodní podmínky" }).click();
   await expect(page.locator("blockquote")).toContainText("odstupuji");
-  await expect(page.locator("li")).toHaveCount(4);
+  await expect(page.locator("li")).toHaveCount(5);
 });
 
 test("nothing is offered for sale while payments are off", async ({ page }) => {
@@ -64,7 +64,7 @@ test.describe("while selling", () => {
     await page.goto("./");
     await page.locator("#account-open").click();
     const offers = page.locator("#account-offers button");
-    await expect(offers).toHaveText([/^Balíček 20 písniček · 89\sKč jednorázově$/, /^Učitelka · 149\sKč \/ měsíc$/, /^Celá MŠ · 1\s490\sKč \/ rok$/]);
+    await expect(offers).toHaveText([/^Balíček 20 písniček · 89\sKč jednorázově$/, /^Dárkový poukaz — 20 písniček · 89\sKč jednorázově$/, /^Učitelka · 149\sKč \/ měsíc$/, /^Celá MŠ · 1\s490\sKč \/ rok$/]);
     await expect(page.locator("#account-portal")).toBeHidden();
     expect(await page.locator("#account").evaluate((d) => d.scrollWidth <= d.clientWidth)).toBe(true);
     await page.screenshot({ path: "test-results/screenshots/buy.png" });
@@ -76,6 +76,16 @@ test.describe("while selling", () => {
     await offers.first().click();
     await expect(page).toHaveURL("https://checkout.invalid/");
     expect(orders).toEqual([{ path: "billing/checkout", body: { plan: "pack_20", buyer: { kind: "person" }, immediate: true, lang: "cs" } }]);
+  });
+
+  test("orders a printable voucher separately from a pack", async ({ page }) => {
+    const orders = await signedIn(page);
+    await page.goto("./#ucet");
+    await page.locator("#account-terms").check();
+    await page.locator("#account-immediate").check();
+    await page.getByRole("button", { name: /Dárkový poukaz/ }).click();
+    await expect(page).toHaveURL("https://checkout.invalid/");
+    expect(orders[0]).toMatchObject({ path: "billing/checkout", body: { plan: "gift_20" } });
   });
 
   test("asks a kindergarten for its invoice details", async ({ page }) => {
@@ -165,7 +175,7 @@ test.describe("while selling", () => {
     await page.goto("./#zaplaceno");
     await expect(page.locator("#account-plan")).toHaveText("Teacher · songs left in packs: 7");
     await expect(page.locator("#account-status")).toContainText("Thank you");
-    await expect(page.locator("#account-offers button")).toHaveText(["Pack of 20 songs · 89 CZK one-off"]);
+    await expect(page.locator("#account-offers button")).toHaveText(["Pack of 20 songs · 89 CZK one-off", "Gift voucher — 20 songs · 89 CZK one-off"]);
     await page.locator("#account-portal").click();
     await expect(page).toHaveURL("https://checkout.invalid/");
     expect(orders.map((o) => o.path)).toEqual(["billing/portal"]);
@@ -178,7 +188,7 @@ test.describe("while selling", () => {
     await expect(page.locator("#more-text")).toContainText("Další si můžeš koupit");
     await expect(page.locator("#more-button")).toBeHidden();
     await page.locator("#more-sign-in").click();
-    await expect(page.locator("#account-offers button")).toHaveCount(3);
+    await expect(page.locator("#account-offers button")).toHaveCount(4);
     access.subscribed = true;
     await page.reload();
     await expect(page.locator("#more-text")).toContainText("Nové přibudou s dalším měsícem");

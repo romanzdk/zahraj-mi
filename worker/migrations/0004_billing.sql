@@ -26,3 +26,16 @@ CREATE TABLE reservations (
   expires_at INTEGER NOT NULL
 );
 CREATE INDEX reservation_order ON reservations(order_id, expires_at);
+
+ALTER TABLE vouchers ADD COLUMN order_id TEXT REFERENCES orders(id);
+ALTER TABLE vouchers ADD COLUMN voided_at INTEGER;
+ALTER TABLE vouchers ADD COLUMN refund_alerted_at INTEGER;
+CREATE UNIQUE INDEX voucher_order ON vouchers(order_id);
+
+-- A claim must never slip between recording a refund and cancelling the code.
+CREATE TRIGGER void_gift AFTER UPDATE OF refunded_at, withdrawn_at ON orders
+WHEN NEW.plan = 'gift_20' AND (NEW.refunded_at IS NOT NULL OR NEW.withdrawn_at IS NOT NULL)
+BEGIN
+  UPDATE vouchers SET voided_at = coalesce(NEW.withdrawn_at, NEW.refunded_at)
+  WHERE order_id = NEW.id AND redeemed_at IS NULL AND voided_at IS NULL;
+END;

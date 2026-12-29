@@ -23,6 +23,7 @@ export function escapeHtml(value: string): string {
 }
 
 export interface Mail {
+  attachments?: { filename: string; content: string }[];
   subject: string;
   html: string;
   text: string;

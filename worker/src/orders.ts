@@ -1,6 +1,7 @@
 import { allowed, currentUser, EMAIL, error, language, now, type AccountEnv } from "./auth.ts";
 import { pragueTime, type Buyer } from "./contract.ts";
 import { contractConfirmed, ownerNotice, send, withdrawalReceived, type Lang } from "./email-templates.ts";
+import { issueGift } from "./gift.ts";
 import { network } from "./network.ts";
 import { cost, label, type PaidPlan } from "./pricing.ts";
 import { stripe, StripeError } from "./stripe.ts";
@@ -70,16 +71,29 @@ export async function reserve(db: D1Database, user: string) {
 }
 
 /** Tells the seller; `once` keeps a repeated problem to one mail a day. */
-export async function tellOwner(env: AccountEnv, once: string, title: string, copy: string) {
+export async function tellOwner(env: AccountEnv, once: string, title: string, copy: string, to = SELLER.email) {
   if (!env.RESEND_API_KEY) return;
-  await send(env.RESEND_API_KEY, SELLER.email, ownerNotice(title, copy), once).catch((err: unknown) => console.log(JSON.stringify({ ownerMail: String(err) })));
+  await send(env.RESEND_API_KEY, to, ownerNotice(title, copy), once).catch((err: unknown) => console.log(JSON.stringify({ ownerMail: String(err) })));
 }
+
+export async function alertGiftRefund(env: AccountEnv, db: D1Database, id: string) {
+  if (!env.RESEND_API_KEY) throw new Error("RESEND_API_KEY is not set");
+  const mail = ownerNotice("Vrácená platba za uplatněný poukaz",
+    `Objednávka ${id}. Poukaz byl uplatněn před vrácením platby. Zkontroluj připsaná čtení ručně.`);
+  await send(env.RESEND_API_KEY, env.ADMIN_EMAIL?.trim() || SELLER.email, mail, `gift-refund-${id}`);
+  await db.prepare("UPDATE vouchers SET refund_alerted_at=? WHERE order_id=?").bind(now(), id).run();
+}
+
 const day = () => new Date().toISOString().slice(0, 10);
 
 /** Mails the contract and only then opens what was bought. Throws when the mail does not go out, so it is tried again. */
 export async function confirm(env: AccountEnv, db: D1Database, o: Order) {
   if (!env.RESEND_API_KEY) throw new Error("RESEND_API_KEY is not set");
-  await send(env.RESEND_API_KEY, o.email, contractConfirmed(o.lang, o.id, `${label(o.plan, o.lang)} · ${cost(o.plan, o.lang)}`, o.contract), `order-${o.id}`);
+  const gift = o.plan === "gift_20" ? await issueGift(db, o.id, o.lang) : null;
+  if (o.plan === "gift_20" && !gift) return;
+  const mail = contractConfirmed(o.lang, o.id, `${label(o.plan, o.lang)} · ${cost(o.plan, o.lang)}`, (gift?.html ?? "") + o.contract);
+  if (gift) mail.attachments = [gift.attachment];
+  await send(env.RESEND_API_KEY, o.email, mail, `order-${o.id}`);
   await db.prepare("UPDATE orders SET confirmed_at=? WHERE id=? AND confirmed_at IS NULL").bind(now(), o.id).run();
 }
 
@@ -134,29 +148,37 @@ export async function withdraw(req: Request, env: AccountEnv, db: D1Database): P
   const order = id ? await db.prepare("SELECT * FROM orders WHERE id=?").bind(id).first<Order>() : null;
   const user = await currentUser(req, env);
   const owner = order && (order.email === email || (user !== null && user.id === order.user_id));
-  const automatic = !!owner && (canWithdraw(order) || order.withdrawn_at !== null);
+  const eligible = !!owner && (canWithdraw(order) || order.withdrawn_at !== null);
   const at = now();
   const statement =
     lang === "cs"
       ? `Oznamuji, že odstupuji od smlouvy o poskytnutí služby Zahraj noty.\nObjednávka: ${what}\nJméno: ${name}\nE-mail: ${email}\nPřijato: ${pragueTime(at)}`
       : `I hereby withdraw from the contract for the Zahraj noty service.\nOrder: ${what}\nName: ${name}\nE-mail: ${email}\nReceived: ${pragueTime(at, "en")}`;
-  const w: Withdrawal = { id: crypto.randomUUID(), email, lang, statement, automatic: Number(automatic) };
+  const notice = crypto.randomUUID();
+  const orderId = order?.id ?? null;
+  // Decide in the same transaction that voids the code, since the recipient may be redeeming it now.
   await db.batch([
-    db
-      .prepare("INSERT INTO withdrawals(id,order_id,email,lang,statement,automatic,created_at) VALUES(?,?,?,?,?,?,?)")
-      .bind(w.id, order?.id ?? null, email, lang, statement, w.automatic, at),
-    ...(automatic ? [db.prepare("UPDATE orders SET withdrawn_at=? WHERE id=? AND withdrawn_at IS NULL").bind(at, order!.id)] : []),
+    db.prepare(`INSERT INTO withdrawals(id,order_id,email,lang,statement,automatic,created_at)
+      SELECT ?,?,?,?,?,? AND NOT EXISTS(SELECT 1 FROM vouchers WHERE order_id=? AND redeemed_at IS NOT NULL),?`)
+      .bind(notice, orderId, email, lang, statement, Number(eligible), orderId, at),
+    db.prepare(`UPDATE orders SET withdrawn_at=? WHERE id=? AND withdrawn_at IS NULL
+      AND EXISTS(SELECT 1 FROM withdrawals WHERE id=? AND automatic=1)`).bind(at, orderId, notice),
   ]);
+  const w = (await db.prepare("SELECT * FROM withdrawals WHERE id=?").bind(notice).first<Withdrawal>())!;
+  const automatic = !!w.automatic;
+  const redeemed = owner && order.plan === "gift_20" && !automatic &&
+    await db.prepare("SELECT redeemed_at FROM vouchers WHERE order_id=?").bind(order.id).first<number>("redeemed_at");
 
   // The notice is saved, so whatever fails from here on is finished by the hourly run.
   const failed = (step: string) => (err: unknown) => (console.log(JSON.stringify({ withdrawal: step, error: String(err) })), false);
   const mailed = await mailWithdrawal(env, db, w).then(() => true, failed("mail"));
   let money = "Vyřiď ho ručně: automaticky to nešlo (neznámá objednávka, jiný e-mail, organizace nebo po lhůtě).";
+  if (redeemed) money = "Poukaz byl uplatněn. Odstoupení a vrácení peněz vyřiď ručně.";
   if (automatic) {
     const done = order!.refunded_at !== null || (await refund(env, db, order!).then(() => true, failed("refund")));
     money = done ? "Peníze jsou vrácené, nic dělat nemusíš." : "Vrácení peněz se nepovedlo, zkusí se znovu každou hodinu.";
   }
-  await tellOwner(env, `withdrawal-owner-${w.id}`, "Odstoupení od smlouvy", `${statement.replaceAll("\n", " · ")} — ${money}`);
+  await tellOwner(env, `withdrawal-owner-${w.id}`, "Odstoupení od smlouvy", `${statement.replaceAll("\n", " · ")} — ${money}`, redeemed ? env.ADMIN_EMAIL?.trim() || SELLER.email : SELLER.email);
   return Response.json({ statement, automatic, mailed });
 }
 
@@ -173,6 +195,10 @@ export async function catchUp(env: AccountEnv, db: D1Database) {
       }
     }
   };
+  await each<{ id: string }>("Upozornění na vrácený poukaz",
+    `SELECT orders.id FROM orders JOIN vouchers ON vouchers.order_id=orders.id
+     WHERE orders.refunded_at IS NOT NULL AND vouchers.redeemed_at IS NOT NULL AND vouchers.refund_alerted_at IS NULL LIMIT 20`,
+    ({ id }) => alertGiftRefund(env, db, id));
   await each<Order>("Potvrzení objednávky", "SELECT * FROM orders WHERE paid_at IS NOT NULL AND confirmed_at IS NULL AND withdrawn_at IS NULL AND refunded_at IS NULL LIMIT 20", (o) => confirm(env, db, o));
   await each<Withdrawal>("Potvrzení odstoupení", "SELECT * FROM withdrawals WHERE mailed_at IS NULL LIMIT 20", (w) => mailWithdrawal(env, db, w));
   await each<Order>("Vrácení peněz", "SELECT * FROM orders WHERE withdrawn_at IS NOT NULL AND refunded_at IS NULL LIMIT 20", (o) => refund(env, db, o));
